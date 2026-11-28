@@ -72,14 +72,14 @@ export default function DayPlanner() {
   const offIds = useMemo(() => new Set(leaves.filter((l) => l.status === 'approved').map((l) => l.project_id)), [leaves]);
   const workingPlans = useMemo(() => plans.filter((p) => !offIds.has(p.project_id)), [plans, offIds]);
   const summary = useMemo(() => boardSummary(workingPlans, siteName), [workingPlans, siteName]);
-  const locked = !isAdmin && !approval;
+  const locked = !approval;   // nobody (admin, PM or super admin) makes the PDF before the day is approved
   const [pdfBusy, setPdfBusy] = useState(false);
   const standalone = typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone);
 
   async function makePdf() {
     setPdfBusy(true);
     try {
-      if (locked) throw new Error('The PDF unlocks after the admin approves this day.');
+      if (locked) throw new Error(lock ? 'This day was changed after approval. The PDF unlocks once the super admin approves it again.' : 'The PDF unlocks once this day is approved.');
       const offSites = leaves.filter((l) => l.status === 'approved').map((l) => ({ name: siteName(l.project_id), reason: l.reason }));
       const approvedText = approval ? `Approved by ${names[approval.approved_by] || 'admin'}, ${fmtTime(approval.approved_at)}` : 'Not yet approved by admin';
       const changeLines = changes.filter((c) => c.status !== 'rejected').map((c) => `${siteName(c.project_id)}: ${changeText(c, siteName, c.project_id)}`);
@@ -109,7 +109,7 @@ export default function DayPlanner() {
         {(
           <div className="row no-print" style={{ gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {locked
-              ? <button className="btn small ghost" disabled title="Unlocks after the admin approves this day">PDF locked · waiting for approval</button>
+              ? <button className="btn small ghost" disabled title={lock ? 'Changed after approval: unlocks when the super admin approves the day again' : 'Unlocks once this day is approved'}>{lock ? 'PDF locked · waiting for super admin' : 'PDF locked · waiting for approval'}</button>
               : <button className="btn small" disabled={pdfBusy} onClick={makePdf}>{pdfBusy ? 'Making PDF…' : `PDF · ${pdfHeading(date)}`}</button>}
             {!standalone && !locked && <button className="btn small ghost" onClick={() => window.print()}>Print</button>}
           </div>
@@ -178,7 +178,7 @@ export default function DayPlanner() {
                 <div><div className="card-title">{p.name}</div><div className="small muted">{p.location || ''}{p.pm_id ? ` · PM: ${names[p.pm_id] || '—'}` : ''}</div></div>
                 {off ? <span className="pill">Site off</span> : !list.length && !leave && <span className="pill upcoming">{past ? 'No plan' : 'Not planned'}</span>}
               </div>
-              <SiteLeave project={p} date={date} past={past} approved={!!approval} leave={leave} isAdmin={here} userId={user?.id}
+              <SiteLeave project={p} date={date} past={past} approved={!!approval} leave={leave} isAdmin={here} isSuper={isSuper} userId={user?.id}
                 author={leave ? names[leave.created_by] : null} say={say} onChanged={load} />
               {!off && (
                 <SiteChanges project={p} date={date} today={today} changes={changes} projects={projects} siteName={siteName}
@@ -192,7 +192,7 @@ export default function DayPlanner() {
               )))}
 
               {isEditing ? (
-                <PlanForm project={p} date={date} plan={editing.plan} isAdmin={here} say={say} approved={!!approval}
+                <PlanForm project={p} date={date} plan={editing.plan} isAdmin={here} isSuper={isSuper} say={say} approved={!!approval}
                   author={editing.plan && editing.plan.created_by !== user?.id ? names[editing.plan.created_by] || 'the staff member' : null}
                   onDone={done} onCancel={() => setEditing(null)} />
               ) : (!past || here) && (!mine || here) && (here || !list.length || !mine) && (
@@ -269,7 +269,7 @@ function DayApproval({ date, past, isAdmin, approval, names, say, onChanged, mis
   );
 }
 
-function SiteLeave({ project, date, past, leave, isAdmin, userId, author, say, onChanged, approved }) {
+function SiteLeave({ project, date, past, leave, isAdmin, isSuper, userId, author, say, onChanged, approved }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
@@ -284,7 +284,7 @@ function SiteLeave({ project, date, past, leave, isAdmin, userId, author, say, o
   const submit = (e) => {
     e.preventDefault();
     if (!reason.trim()) return setError(new Error('Write the reason the site is off.'));
-    if (!isAdmin && approved && !window.confirm(`${longDate(date)} is already approved. If you send this, the super admin must approve the day again before you can make the PDF. Send it?`)) return;
+    if (!isSuper && approved && (!isAdmin || !leave) && !window.confirm(`${longDate(date)} is already approved. If you send this, the super admin must approve the day again before anyone can make the PDF. Send it?`)) return;
     run(() => (leave
       ? must(supabase.from('site_leaves').update({ reason: reason.trim(), client_message: msg.trim() }).eq('id', leave.id))
       : must(supabase.from('site_leaves').insert({ project_id: project.id, leave_date: date, reason: reason.trim(), client_message: msg.trim() }))),
@@ -478,7 +478,7 @@ function Line({ label, text }) {
   return <div className="small"><span className="muted">{label}: </span><span style={{ whiteSpace: 'pre-wrap' }}>{text}</span></div>;
 }
 
-function PlanForm({ project, date, plan, isAdmin, author, say, onDone, onCancel, approved }) {
+function PlanForm({ project, date, plan, isAdmin, isSuper, author, say, onDone, onCancel, approved }) {
   const [f, setF] = useState(() => ({
     supervisor: plan?.supervisor || '', start_time: plan?.start_time || '08:00',
     tasks: plan?.tasks?.length ? plan.tasks.map((t) => ({ ...blankTask(), ...t, workers: t.workers ?? '' })) : [blankTask(), blankTask()],
@@ -512,7 +512,7 @@ function PlanForm({ project, date, plan, isAdmin, author, say, onDone, onCancel,
     const row = { supervisor: f.supervisor.trim(), start_time: f.start_time, tasks,
       materials: f.materials.trim(), equipment: f.equipment.trim(), remarks: f.remarks.trim() };
     if (isAdmin && author) row.admin_note = f.note.trim();
-    if (!isAdmin && approved && !window.confirm(`${longDate(date)} is already approved. If you save this change, the super admin must approve it and the day again before you can make the PDF. Save the change?`)) return;
+    if (!isSuper && approved && !window.confirm(`${longDate(date)} is already approved. If you save this change, the super admin must approve it and the day again before anyone can make the PDF. Save the change?`)) return;
     setBusy(true); setError(null);
     try {
       if (plan) await must(supabase.from('day_plans').update(row).eq('id', plan.id));
