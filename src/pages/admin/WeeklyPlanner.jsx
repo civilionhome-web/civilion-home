@@ -5,6 +5,7 @@ import { supabase, must } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
 import { addDays, todayStr } from '../../lib/schedule';
 import { Spinner, ErrorBox, Icon, useToast } from '../../components/ui';
+import { shareWeeklyPdf } from '../../lib/planPdf';
 
 const STATUS = {
   submitted: { label: 'Waiting for review', cls: 'due' },
@@ -57,8 +58,26 @@ export default function WeeklyPlanner() {
       waiting: plans.filter((p) => p.status === 'submitted').length, works: plans.reduce((s, p) => s + (p.items || []).filter((i) => i.work).length, 0) };
   }, [projects, plans]);
 
+  const [pdfBusy, setPdfBusy] = useState(false);
   if (!projects) return <Spinner />;
   const go = (w) => { setEditing(null); setWeek(w); };
+  // The PDF unlocks only when every plan for the week is approved
+  const notApproved = plans.filter((p) => p.status !== 'approved').length;
+  const pdfLocked = !plans.length || notApproved > 0;
+  async function makePdf() {
+    if (pdfLocked) return;
+    setPdfBusy(true); setError(null);
+    try {
+      const ids = new Set(plans.map((p) => p.project_id));
+      const r = await shareWeeklyPdf({
+        week, weekText: `Week of ${weekLabel(week)} ${week.slice(0, 4)}`,
+        sites: projects.filter((p) => ids.has(p.id)), plans, names,
+        missing: projects.filter((p) => !ids.has(p.id)).map((p) => p.name),
+        approvedText: `All ${plans.length} plan${plans.length === 1 ? '' : 's'} approved`,
+      });
+      if (r === 'downloaded') say('PDF downloaded');
+    } catch (e) { setError(e); } finally { setPdfBusy(false); }
+  }
   const done = () => { setEditing(null); load(); };
 
   return (
@@ -77,6 +96,10 @@ export default function WeeklyPlanner() {
         <button className="btn small ghost" aria-label="Next week" onClick={() => go(addDays(week, 7))}><Icon name="chevron" size={18} /></button>
         <button className={`btn small ${week === thisWeek ? '' : 'ghost'}`} onClick={() => go(thisWeek)}>This week</button>
         <button className={`btn small ${week === addDays(thisWeek, 7) ? '' : 'ghost'}`} onClick={() => go(addDays(thisWeek, 7))}>Next week</button>
+        {pdfLocked
+          ? <button className="btn small ghost" disabled title="Unlocks once every weekly plan for this week is approved">
+              {plans.length ? `PDF locked · ${notApproved} waiting for approval` : 'PDF locked · no plans yet'}</button>
+          : <button className="btn small" disabled={pdfBusy} onClick={makePdf}>{pdfBusy ? 'Making PDF…' : 'PDF · Weekly plan'}</button>}
       </div>
 
       <div className="plan-stats">
