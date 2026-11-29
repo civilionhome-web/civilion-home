@@ -257,6 +257,41 @@ function drawDpr({ date, sites, dprs, names, offSites = [], sentText = '', logo 
   return doc.finish();
 }
 
+// Weekly plan: every site's approved plan for one week (Monday to Sunday).
+function drawWeekly({ weekText, sites, plans, names, missing = [], approvedText = '', logo }) {
+  const doc = new Doc('Civilion Builders and Developers LLP · 12/720, Agali P.O., Palakkad 678581 · +91 8590 606 404 · civilionbuilders@gmail.com');
+  doc.band = true;
+  if (logo) { try { doc.x.drawImage(logo, W - M - 150, M - 10, 150, 150 * logo.height / logo.width); } catch { /* ignore */ } }
+  doc.text('Civilion Builders and Developers LLP', { size: 20, weight: 700, color: MAROON, gap: 4, maxW: W - 2 * M - 170 });
+  doc.text('Weekly plan', { size: 44, weight: 800, gap: 2 });
+  doc.text(weekText, { size: 26, weight: 600, color: MUTED, gap: approvedText ? 4 : 14, maxW: W - 2 * M - 170 });
+  if (approvedText) doc.text(approvedText, { size: 19, weight: 600, color: '#1f7a3a', gap: 12 });
+  const works = plans.reduce((s, p) => s + (p.items || []).filter((i) => i.work).length, 0);
+  doc.text(`${sites.length} site${sites.length === 1 ? '' : 's'} planned  ·  ${works} work${works === 1 ? '' : 's'}`, { size: 22, weight: 600, gap: 6 });
+  if (missing.length) doc.text(`No plan this week: ${missing.join(', ')}`, { size: 20, color: MUTED, gap: 6 });
+  doc.y += 6; doc.rule(MAROON, 3);
+
+  for (const s of sites) {
+    for (const p of plans.filter((x) => x.project_id === s.id)) {
+      doc.ensure(160);
+      doc.text(s.name + (s.location ? `  ·  ${s.location}` : ''), { size: 28, weight: 800, gap: 2 });
+      if (names[p.created_by]) doc.text(`By ${names[p.created_by]}`, { size: 19, color: MUTED, gap: 8 });
+      const items = (p.items || []).filter((i) => i.work);
+      if (items.length) {
+        doc.table(
+          [{ label: 'Work', w: 0.42 }, { label: 'Target', w: 0.24 }, { label: 'Days', w: 0.14 }, { label: 'Team', w: 0.2 }],
+          items.map((i) => [i.work, i.target || '', i.days || '', i.team || '']),
+        );
+      }
+      if (p.materials) doc.text(`Materials for the week: ${p.materials}`, { size: 20, gap: 4 });
+      if (p.remarks) doc.text(`Remarks: ${p.remarks}`, { size: 20, gap: 4 });
+      if (p.admin_note) doc.text(`Note: ${p.admin_note}`, { size: 20, weight: 600, color: MAROON, gap: 4 });
+      doc.y += 8; doc.rule();
+    }
+  }
+  return doc.finish();
+}
+
 // ---------------------------------------------------------------- minimal PDF writer
 function jpegBytes(canvas) {
   const b64 = canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
@@ -339,4 +374,10 @@ export async function shareDprPdf(data) {
   return shareBlob(blob, `Civilion consolidated DPR ${data.date}.pdf`, `Consolidated DPR · ${longDate(data.date)}`);
 }
 
-export const _test = { buildPdf, drawPlan, drawDpr };
+// Weekly plan PDF (only offered once every plan for the week is approved).
+export async function shareWeeklyPdf(data) {
+  const blob = buildPdf(drawWeekly({ ...data, logo: logoImg }));
+  return shareBlob(blob, `Civilion weekly plan ${data.week}.pdf`, `Weekly plan · ${data.weekText}`);
+}
+
+export const _test = { buildPdf, drawPlan, drawDpr, drawWeekly };
