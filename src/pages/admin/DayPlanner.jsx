@@ -92,6 +92,11 @@ export default function DayPlanner() {
   if (!projects) return <Spinner />;
   const plansFor = (pid) => plans.filter((p) => p.project_id === pid);
   const leaveFor = (pid) => leaves.find((l) => l.project_id === pid);
+  // Sites changed after the day was approved come first, until the super admin approves them
+  const lockedNames = (lock?.site || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const waitsForSuper = (p) => plansFor(p.id).some((x) => x.needs_super && x.status !== 'approved') || lockedNames.includes(p.name);
+  const superSites = projects ? projects.filter(waitsForSuper) : [];
+  const orderedProjects = projects ? [...superSites, ...projects.filter((p) => !waitsForSuper(p))] : [];
   const missing = projects.filter((p) => !plansFor(p.id).length && !(leaveFor(p.id) && leaveFor(p.id).status !== 'rejected'));
   const workingCount = projects.length - offIds.size;
   const plannedCount = projects.filter((p) => !offIds.has(p.id) && plansFor(p.id).length).length;
@@ -124,6 +129,23 @@ export default function DayPlanner() {
       {<WeekStrip today={today} date={date} week={week} siteCount={projects.length} setDate={(d) => { setEditing(null); setDate(d); }} />}
       <DayApproval date={date} past={past} isAdmin={isAdmin} approval={approval} names={names} say={say} onChanged={load}
         missing={missing.length} pendingPlans={pendingPlans} pendingLeaves={pendingLeaves} lock={lock} isSuper={isSuper} />
+      {superSites.length > 0 && (
+        <div className="card super-wait no-print">
+          <div className="card-title">Waiting for super admin approval · {superSites.length} site{superSites.length === 1 ? '' : 's'}</div>
+          <div className="small muted">Changed after the day was approved. {isSuper ? 'Check what changed and approve each one.' : 'Only the super admin can approve these.'}</div>
+          {superSites.map((p) => {
+            const ch = plansFor(p.id).find((x) => x.needs_super && x.status !== 'approved');
+            return (
+              <a key={p.id} className="super-wait-row" href={`#site-${p.id}`}>
+                <b>{p.name}</b>
+                <span className="small muted">{ch ? `${ch.before_change ? 'Plan changed' : 'New plan added'}${names[ch.changed_after_by] ? ` by ${names[ch.changed_after_by]}` : ''}${ch.changed_after_at ? ` · ${fmtTime(ch.changed_after_at)}` : ''}` : 'Site-off or plan changed after approval'}</span>
+                <span className="small" style={{ marginLeft: 'auto', color: 'var(--maroon, #8a1c22)', fontWeight: 600 }}>Show ›</span>
+              </a>
+            );
+          })}
+        </div>
+      )}
+
 
       {(
         <div className="plan-stats">
@@ -165,7 +187,7 @@ export default function DayPlanner() {
       )}
 
       <div className="plan-board">
-        {projects.map((p) => {
+        {orderedProjects.map((p) => {
           const here = isAdmin || (isPm && p.pm_id === user?.id);
           const list = plansFor(p.id);
           const mine = list.find((x) => x.created_by === user?.id);
@@ -173,7 +195,7 @@ export default function DayPlanner() {
           const leave = leaveFor(p.id);
           const off = offIds.has(p.id);
           return (
-            <section key={p.id} className={`card plan-site${off ? ' site-off' : ''}`}>
+            <section key={p.id} id={`site-${p.id}`} className={`card plan-site${off ? ' site-off' : ''}${waitsForSuper(p) ? ' needs-super' : ''}`}>
               <div className="between">
                 <div><div className="card-title">{p.name}</div><div className="small muted">{p.location || ''}{p.pm_id ? ` · PM: ${names[p.pm_id] || '—'}` : ''}</div></div>
                 {off ? <span className="pill">Site off</span> : !list.length && !leave && <span className="pill upcoming">{past ? 'No plan' : 'Not planned'}</span>}
@@ -186,7 +208,7 @@ export default function DayPlanner() {
               )}
 
               {list.map((plan) => (isEditing && editing.plan?.id === plan.id ? null : (
-                <PlanView key={plan.id} plan={plan} isAdmin={here} isSuper={isSuper} author={names[plan.created_by]}
+                <PlanView key={plan.id} plan={plan} isAdmin={here} isSuper={isSuper} author={names[plan.created_by]} changer={names[plan.changed_after_by]}
                   canEdit={here || (!past && plan.created_by === user?.id)}
                   onEdit={() => setEditing({ project: p, plan })} onChanged={() => { load(); }} say={say} />
               )))}
@@ -398,7 +420,41 @@ function WeekStrip({ today, date, week, siteCount, setDate }) {
   );
 }
 
-function PlanView({ plan, isAdmin, isSuper, author, canEdit, onEdit, onChanged, say }) {
+// What changed between the approved plan and now, as short lines
+function planDiff(before, now) {
+  const out = [];
+  const key = (x) => (x.work || '').trim().toLowerCase();
+  const desc = (x) => [x.work, x.team && `(${x.team})`, x.workers && `${x.workers} workers`].filter(Boolean).join(' ');
+  const bt = (before.tasks || []).filter((x) => x.work || x.team);
+  const nt = (now.tasks || []).filter((x) => x.work || x.team);
+  for (const x of nt) {
+    const o = bt.find((b) => key(b) === key(x));
+    if (!o) out.push(['added', desc(x)]);
+    else if ((o.team || '') !== (x.team || '')) out.push(['changed', `${desc(o)} → ${desc(x)}`]);
+    else if (String(o.workers || '') !== String(x.workers || '')) out.push(['changed', `${x.work}${x.team ? ` (${x.team})` : ''}: ${o.workers || 0} → ${x.workers || 0} workers`]);
+  }
+  for (const o of bt) if (!nt.some((x) => key(x) === key(o))) out.push(['removed', desc(o)]);
+  for (const [f, label] of [['supervisor', 'In-charge'], ['start_time', 'Start time'], ['materials', 'Materials'], ['equipment', 'Machinery / tools'], ['remarks', 'Remarks']]) {
+    const a = String(before[f] || '').trim(); const b = String(now[f] || '').trim();
+    if (a !== b) out.push(['changed', `${label}: ${a || '—'} → ${b || '—'}`]);
+  }
+  return out;
+}
+
+function ChangeBox({ plan, changer }) {
+  const lines = plan.before_change ? planDiff(plan.before_change, plan) : [];
+  return (
+    <div className="change-box">
+      <div className="small"><b>{plan.before_change ? 'What changed after approval' : 'New plan added after approval'}</b>
+        {changer && ` · by ${changer}`}{plan.changed_after_at && ` · ${fmtTime(plan.changed_after_at)}`}</div>
+      {plan.before_change && (lines.length
+        ? <ul>{lines.map(([kind, text], i) => <li key={i} className={`chg-${kind}`}><span className="chg-tag">{kind === 'added' ? 'Added' : kind === 'removed' ? 'Removed' : 'Changed'}</span> {text}</li>)}</ul>
+        : <div className="small muted">No difference in works, team, workers or notes.</div>)}
+    </div>
+  );
+}
+
+function PlanView({ plan, isAdmin, isSuper, author, changer, canEdit, onEdit, onChanged, say }) {
   const st = STATUS[plan.status] || STATUS.submitted;
   const [note, setNote] = useState(plan.admin_note || '');
   const [busy, setBusy] = useState(false);
@@ -446,7 +502,10 @@ function PlanView({ plan, isAdmin, isSuper, author, canEdit, onEdit, onChanged, 
         <div className="plan-changed">Changed by admin · {new Date(plan.changed_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}</div>
       )}
       {plan.needs_super && plan.status !== 'approved' && (
-        <div className="plan-changed">Changed after the day was approved · {isSuper ? 'needs your approval' : 'only the super admin can approve this'}</div>
+        <>
+          <div className="plan-changed">Changed after the day was approved · {isSuper ? 'needs your approval' : 'only the super admin can approve this'}</div>
+          <ChangeBox plan={plan} changer={changer} />
+        </>
       )}
       {!isAdmin && plan.admin_note && <div className="plan-note"><b>Admin:</b> {plan.admin_note}</div>}
 
