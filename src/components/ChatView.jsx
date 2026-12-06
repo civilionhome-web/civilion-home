@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase, must } from '../lib/supabase';
 import { uploadFile } from '../lib/files';
 import { dualTime, longDate } from '../lib/format';
@@ -90,11 +91,20 @@ export default function ChatView({ projectId, staffView = false, quickReplies = 
           return (
             <Fragment key={m.id}>
               {showDay && <div className="day-chip">{day === longDate(new Date()) ? 'Today' : day}</div>}
-              <div className={`bubble ${mine ? 'me' : 'them'}`}>
-                {!mine && <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--maroon)', marginBottom: 2 }}>{m.sender_name}</div>}
-                {m.photo_path && <Photo path={m.photo_path} alt="Photo in chat" onClick={() => setLightbox(m)} />}
-                {m.body}
-              </div>
+              {m.auto ? (
+                <div className={`bubble auto ${staffView ? 'me' : 'them'}`}>
+                  <div className="auto-label">Civilion Home · update</div>
+                  <b>{m.body.split('\n')[0]}</b>
+                  {m.body.includes('\n') && <div>{m.body.slice(m.body.indexOf('\n') + 1)}</div>}
+                  {m.link && !staffView && <Link className="auto-open" to={m.link}>Open ›</Link>}
+                </div>
+              ) : (
+                <div className={`bubble ${mine ? 'me' : 'them'}`}>
+                  {!mine && <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--maroon)', marginBottom: 2 }}>{m.sender_name}</div>}
+                  {m.photo_path && <Photo path={m.photo_path} alt="Photo in chat" onClick={() => setLightbox(m)} />}
+                  {m.body}
+                </div>
+              )}
               <div className={`bubble-time ${mine ? 'me' : ''}`}>
                 {dualTime(m.created_at)}
                 {staffView && <button className="linkish" style={{ padding: '0 6px', fontSize: 11 }} onClick={() => remove(m.id)}>Delete</button>}
