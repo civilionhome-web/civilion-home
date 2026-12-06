@@ -138,7 +138,7 @@ export default function DayPlanner() {
             return (
               <a key={p.id} className="super-wait-row" href={`#site-${p.id}`}>
                 <b>{p.name}</b>
-                <span className="small muted">{ch ? `${ch.before_change ? 'Plan changed' : 'New plan added'}${names[ch.changed_after_by] ? ` by ${names[ch.changed_after_by]}` : ''}${ch.changed_after_at ? ` · ${fmtTime(ch.changed_after_at)}` : ''}` : 'Site-off or plan changed after approval'}</span>
+                <span className="small muted">{ch ? `${ch.before_change || !ch.changed_after_at ? 'Plan changed' : 'New plan added'}${names[ch.changed_after_by] ? ` by ${names[ch.changed_after_by]}` : ''}${ch.changed_after_at ? ` · ${fmtTime(ch.changed_after_at)}` : ''}` : 'Site-off or plan changed after approval'}</span>
                 <span className="small" style={{ marginLeft: 'auto', color: 'var(--maroon, #8a1c22)', fontWeight: 600 }}>Show ›</span>
               </a>
             );
@@ -445,7 +445,7 @@ function ChangeBox({ plan, changer }) {
   const lines = plan.before_change ? planDiff(plan.before_change, plan) : [];
   return (
     <div className="change-box">
-      <div className="small"><b>{plan.before_change ? 'What changed after approval' : 'New plan added after approval'}</b>
+      <div className="small"><b>{plan.before_change ? 'What changed after approval' : plan.changed_after_at ? 'New plan added after approval' : 'Changed after approval (before this update, so the old version was not saved)'}</b>
         {changer && ` · by ${changer}`}{plan.changed_after_at && ` · ${fmtTime(plan.changed_after_at)}`}</div>
       {plan.before_change && (lines.length
         ? <ul>{lines.map(([kind, text], i) => <li key={i} className={`chg-${kind}`}><span className="chg-tag">{kind === 'added' ? 'Added' : kind === 'removed' ? 'Removed' : 'Changed'}</span> {text}</li>)}</ul>
