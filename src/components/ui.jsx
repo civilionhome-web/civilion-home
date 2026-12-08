@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { COMPANY } from '../company';
 import { NavLink } from 'react-router-dom';
 import { useSignedUrl } from '../lib/files';
 
@@ -41,7 +42,7 @@ export function Logo({ width = 150, compact = false }) {
     return <span className="wordmark" style={{ fontSize: compact ? 13 : 20 }}>{compact ? 'C' : 'CIVILION'}</span>;
   }
   return (
-    <img src={`${import.meta.env.BASE_URL}${compact ? 'logo-mark.png' : 'logo.png'}`} alt="Civilion Builders and Developers LLP"
+    <img src={`${import.meta.env.BASE_URL}${compact ? 'logo-mark.png' : 'logo.png'}`} alt={COMPANY.legalName}
       style={{ display: 'block', width, height: 'auto' }} onError={() => setFailed(true)} />
   );
 }
