@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { COMPANY } from '../company';
 import { Navigate } from 'react-router-dom';
 import { supabase, CLIENT_LOGIN } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -69,7 +70,7 @@ export default function Login() {
         <div className="logo-box"><Logo width={170} /></div>
         <div>
           <div className="kicker">CIVILION HOME</div>
-          <h1>Watch your Kerala home rise, from anywhere.</h1>
+          <h1>{COMPANY.tagline}</h1>
         </div>
         <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, opacity: 0.9 }}>
           Live site camera, weekly updates, BOQ bills and your project manager, in one place.
@@ -78,7 +79,7 @@ export default function Login() {
 
       {mode === 'staff' ? (
         <form className="login-form" onSubmit={staffSignIn}>
-          <div style={{ fontFamily: 'var(--display)', fontWeight: 700, fontSize: 17 }}>Civilion staff sign in</div>
+          <div style={{ fontFamily: 'var(--display)', fontWeight: 700, fontSize: 17 }}>{`${COMPANY.brand} staff sign in`}</div>
           <label className="field"><span>Work email</span>
             <input className="input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
@@ -93,7 +94,7 @@ export default function Login() {
         <form className="login-form" onSubmit={sendCode}>
           {mode === 'phone' ? (
             <>
-              <label htmlFor="phone" style={{ fontSize: 13, fontWeight: 600 }}>Mobile number registered with Civilion</label>
+              <label htmlFor="phone" style={{ fontSize: 13, fontWeight: 600 }}>{`Mobile number registered with ${COMPANY.brand}`}</label>
               <div style={{ display: 'flex', gap: 8 }}>
                 <select className="select" style={{ width: 'auto', padding: '0 8px' }} aria-label="Country code" value={cc} onChange={(e) => setCc(e.target.value)}>
                   {COUNTRIES.map(([c, n]) => <option key={c} value={c}>{c} {n}</option>)}
@@ -103,7 +104,7 @@ export default function Login() {
               </div>
             </>
           ) : (
-            <label className="field"><span>Email registered with Civilion</span>
+            <label className="field"><span>{`Email registered with ${COMPANY.brand}`}</span>
               <input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
             </label>
           )}
