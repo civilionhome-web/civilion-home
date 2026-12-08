@@ -2,6 +2,7 @@
 // canvases (so Malayalam and ₹ come out right with the phone's own fonts), each page
 // is turned into a JPEG, and the JPEGs are wrapped in a minimal PDF file.
 import { longDate } from './format';
+import { COMPANY } from '../company';
 import { planWorkers } from './dayplan';
 import { todayStr, addDays } from './schedule';
 
@@ -117,10 +118,10 @@ class Doc {
 
 function drawPlan({ date, projects, plans, names, summary, siteName, logo, offSites = [], approvedText = '', changeLines = [] }) {
   const heading = pdfHeading(date);
-  const doc = new Doc(`Civilion Builders and Developers · ${heading} · ${longDate(date)}`);
+  const doc = new Doc(`${COMPANY.tradeName} · ${heading} · ${longDate(date)}`);
   // header
   if (logo) { try { doc.x.drawImage(logo, W - M - 150, M - 10, 150, 150 * logo.height / logo.width); } catch { /* ignore */ } }
-  doc.text('Civilion Builders and Developers', { size: 20, weight: 700, color: MAROON, gap: 4, maxW: W - 2 * M - 170 });
+  doc.text(COMPANY.tradeName, { size: 20, weight: 700, color: MAROON, gap: 4, maxW: W - 2 * M - 170 });
   doc.text(heading, { size: 44, weight: 800, gap: 2 });
   doc.text(longDate(date), { size: 26, weight: 600, color: MUTED, gap: approvedText ? 4 : 14 });
   if (approvedText) doc.text(approvedText, { size: 19, weight: 600, color: '#1f7a3a', gap: 12 });
@@ -192,10 +193,10 @@ const DPR_STATUS = { done: 'Done', partly: 'Partly done', not_done: 'Not done', 
 const labourCount = (r) => (r.labour || []).reduce((s, l) => s + (parseInt(l.count, 10) || 0), 0);
 
 function drawDpr({ date, sites, dprs, names, offSites = [], sentText = '', logo }) {
-  const doc = new Doc('Civilion Builders and Developers LLP · 12/720, Agali P.O., Palakkad 678581 · +91 8590 606 404 · civilionbuilders@gmail.com');
+  const doc = new Doc(COMPANY.letterFooter);
   doc.band = true;
   if (logo) { try { doc.x.drawImage(logo, W - M - 150, M - 10, 150, 150 * logo.height / logo.width); } catch { /* ignore */ } }
-  doc.text('Civilion Builders and Developers LLP', { size: 20, weight: 700, color: MAROON, gap: 4, maxW: W - 2 * M - 170 });
+  doc.text(COMPANY.legalName, { size: 20, weight: 700, color: MAROON, gap: 4, maxW: W - 2 * M - 170 });
   doc.text('Consolidated DPR', { size: 44, weight: 800, gap: 2 });
   doc.text(`Daily progress report · ${longDate(date)}`, { size: 26, weight: 600, color: MUTED, gap: sentText ? 4 : 14, maxW: W - 2 * M - 170 });
   if (sentText) doc.text(sentText, { size: 19, weight: 600, color: '#1f7a3a', gap: 12 });
@@ -259,10 +260,10 @@ function drawDpr({ date, sites, dprs, names, offSites = [], sentText = '', logo 
 
 // Weekly plan: every site's approved plan for one week (Monday to Sunday).
 function drawWeekly({ weekText, sites, plans, names, missing = [], approvedText = '', logo }) {
-  const doc = new Doc('Civilion Builders and Developers LLP · 12/720, Agali P.O., Palakkad 678581 · +91 8590 606 404 · civilionbuilders@gmail.com');
+  const doc = new Doc(COMPANY.letterFooter);
   doc.band = true;
   if (logo) { try { doc.x.drawImage(logo, W - M - 150, M - 10, 150, 150 * logo.height / logo.width); } catch { /* ignore */ } }
-  doc.text('Civilion Builders and Developers LLP', { size: 20, weight: 700, color: MAROON, gap: 4, maxW: W - 2 * M - 170 });
+  doc.text(COMPANY.legalName, { size: 20, weight: 700, color: MAROON, gap: 4, maxW: W - 2 * M - 170 });
   doc.text('Weekly plan', { size: 44, weight: 800, gap: 2 });
   doc.text(weekText, { size: 26, weight: 600, color: MUTED, gap: approvedText ? 4 : 14, maxW: W - 2 * M - 170 });
   if (approvedText) doc.text(approvedText, { size: 19, weight: 600, color: '#1f7a3a', gap: 12 });
@@ -340,7 +341,7 @@ if (typeof Image !== 'undefined') {
 // Make the PDF, then share it (phones: Print / WhatsApp / Save) or download it (computers).
 export async function shareDayPlanPdf(data) {
   const blob = buildPdf(drawPlan({ ...data, logo: logoImg }));
-  const name = `Civilion ${pdfHeading(data.date)} ${data.date}.pdf`;
+  const name = `${COMPANY.shortName} ${pdfHeading(data.date)} ${data.date}.pdf`;
   const file = new File([blob], name, { type: 'application/pdf' });
   const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
   if (mobile && navigator.canShare?.({ files: [file] })) {
@@ -371,13 +372,13 @@ async function shareBlob(blob, name, title) {
 // Consolidated DPR: every site's report for the day in one PDF.
 export async function shareDprPdf(data) {
   const blob = buildPdf(drawDpr({ ...data, logo: logoImg }));
-  return shareBlob(blob, `Civilion consolidated DPR ${data.date}.pdf`, `Consolidated DPR · ${longDate(data.date)}`);
+  return shareBlob(blob, `${COMPANY.shortName} consolidated DPR ${data.date}.pdf`, `Consolidated DPR · ${longDate(data.date)}`);
 }
 
 // Weekly plan PDF (only offered once every plan for the week is approved).
 export async function shareWeeklyPdf(data) {
   const blob = buildPdf(drawWeekly({ ...data, logo: logoImg }));
-  return shareBlob(blob, `Civilion weekly plan ${data.week}.pdf`, `Weekly plan · ${data.weekText}`);
+  return shareBlob(blob, `${COMPANY.shortName} weekly plan ${data.week}.pdf`, `Weekly plan · ${data.weekText}`);
 }
 
 export const _test = { buildPdf, drawPlan, drawDpr, drawWeekly };

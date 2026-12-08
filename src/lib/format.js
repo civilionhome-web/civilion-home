@@ -1,10 +1,25 @@
-const inrFmt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+import { COMPANY } from '../company';
 
-// ₹10,33,680
+const inrFmt = new Intl.NumberFormat(COMPANY.locale, { maximumFractionDigits: 0 });
+const SYM = COMPANY.symbol;
+
+// ₹10,33,680 (Kerala) / AED 103,368 (Dubai). Name kept as inr() so callers don't change.
 export function inr(n) {
   const v = Number(n || 0);
   const sign = v < 0 ? '−' : '';
-  return `${sign}₹${inrFmt.format(Math.abs(v))}`;
+  return `${sign}${SYM}${inrFmt.format(Math.abs(v))}`;
+}
+export const money0 = () => `${SYM}0`;
+
+// VAT included in an amount (Dubai: 5%). Returns '' when the company has no VAT line.
+// Bill amounts are entered as totals incl. VAT, so VAT = total × rate / (1 + rate).
+export function vatLine(total) {
+  const r = COMPANY.tax.rate;
+  if (!r) return '';
+  const v = Number(total || 0);
+  const vat = Math.round((v * r) / (1 + r) * 100) / 100;
+  const two = new Intl.NumberFormat(COMPANY.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `Incl. ${COMPANY.tax.name} ${r * 100}%: ${SYM}${two.format(vat)}${COMPANY.tax.trn ? ` · TRN ${COMPANY.tax.trn}` : ''}`;
 }
 
 // +₹38,400 / −₹9,350 / No extra cost
@@ -17,8 +32,10 @@ export function delta(n) {
 // ₹27.56 L  /  ₹1.25 Cr  /  ₹45,000
 export function lakhs(n) {
   const v = Number(n || 0);
-  if (Math.abs(v) >= 1e7) return `₹${(v / 1e7).toFixed(2)} Cr`;
-  if (Math.abs(v) >= 1e5) return `₹${(v / 1e5).toFixed(2)} L`;
+  if (COMPANY.shortUnits === 'lakh') {
+    if (Math.abs(v) >= 1e7) return `${SYM}${(v / 1e7).toFixed(2)} Cr`;
+    if (Math.abs(v) >= 1e5) return `${SYM}${(v / 1e5).toFixed(2)} L`;
+  } else if (Math.abs(v) >= 1e6) return `${SYM}${(v / 1e6).toFixed(2)} M`;
   return inr(v);
 }
 
@@ -49,7 +66,9 @@ export function timeIn(d, tz) {
   return new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz });
 }
 
-export const IST = 'Asia/Kolkata';
+// Company time zone (name kept as IST so callers don't change): Asia/Kolkata or Asia/Dubai
+export const IST = COMPANY.tz;
+export const TZ_LABEL = COMPANY.tzLabel;
 export const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 // Short city name for the viewer's timezone, e.g. "Dubai"
@@ -60,8 +79,8 @@ export function tzCity(tz = localTz) {
 
 // "10:42 IST · 9:12 Dubai" — the second part only if viewer is outside India
 export function dualTime(d) {
-  const ist = `${timeIn(d, IST)} IST`;
-  if (localTz === IST || localTz === 'Asia/Calcutta') return ist;
+  const ist = `${timeIn(d, IST)} ${TZ_LABEL}`;
+  if (COMPANY.tzAliases.includes(localTz)) return ist;
   return `${ist} · ${timeIn(d, localTz)} ${tzCity()}`;
 }
 
