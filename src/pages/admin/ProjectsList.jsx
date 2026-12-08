@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { COMPANY } from '../../company';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase, must } from '../../lib/supabase';
 import { Spinner, ErrorBox } from '../../components/ui';
@@ -98,7 +99,7 @@ export default function ProjectsList() {
                 <div className="small" style={{ borderTop: '1px solid var(--line, #e7e2dc)', paddingTop: 6, display: 'grid', gap: 2 }}>
                   <div className="between"><span className="muted">Contract</span><span>{inr(p.contract_amount)}</span></div>
                   <div className="between"><span className="muted">Variations{v.count ? ` (${v.count})` : ''}</span>
-                    <span className={v.total > 0 ? 'amber' : v.total < 0 ? 'green' : ''} style={{ fontWeight: 600 }}>{v.total > 0 ? '+' : ''}{v.total ? inr(v.total) : '₹0'}</span></div>
+                    <span className={v.total > 0 ? 'amber' : v.total < 0 ? 'green' : ''} style={{ fontWeight: 600 }}>{v.total > 0 ? '+' : ''}{v.total ? inr(v.total) : `${COMPANY.symbol}0`}</span></div>
                   <div className="between"><b>Total cost</b><b>{inr(Number(p.contract_amount) + v.total)}</b></div>
                 </div>
               );

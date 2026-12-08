@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { COMPANY } from '../../company';
 import { useSearchParams } from 'react-router-dom';
 import { supabase, must } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
@@ -17,7 +18,7 @@ const STATUS = {
 };
 const blankTask = () => ({ work: '', team: '', workers: '' });
 // Mornings (before 12 noon India time) open on today's plan, afternoons on tomorrow's
-const defaultDay = () => (Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })) < 12 ? todayStr() : tomorrowStr());
+const defaultDay = () => (Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: COMPANY.tz })) < 12 ? todayStr() : tomorrowStr());
 
 export default function DayPlanner() {
   const { isAdmin, isSuper, isPm, user } = useAuth();
@@ -235,7 +236,7 @@ export default function DayPlanner() {
   );
 }
 
-const fmtTime = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
+const fmtTime = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: COMPANY.tz });
 const LEAVE_REASONS = ['Heavy rain', 'Material not arrived', 'Client asked to stop', 'Labour not available', 'Holiday / function', 'Power / water not available'];
 
 function DayApproval({ date, past, isAdmin, approval, names, say, onChanged, missing, pendingPlans, pendingLeaves, lock, isSuper }) {
@@ -499,7 +500,7 @@ function PlanView({ plan, isAdmin, isSuper, author, changer, canEdit, onEdit, on
       {plan.remarks && <Line label="Remarks" text={plan.remarks} />}
 
       {plan.changed_at && (
-        <div className="plan-changed">Changed by admin · {new Date(plan.changed_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}</div>
+        <div className="plan-changed">Changed by admin · {new Date(plan.changed_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: COMPANY.tz })}</div>
       )}
       {plan.needs_super && plan.status !== 'approved' && (
         <>

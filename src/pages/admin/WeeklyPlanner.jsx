@@ -1,5 +1,6 @@
 // Weekly planner — one plan per site per week (Monday to Sunday).
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { COMPANY } from '../../company';
 import { useSearchParams } from 'react-router-dom';
 import { supabase, must } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
@@ -171,7 +172,7 @@ function WeekView({ plan, isAdmin, author, canEdit, onEdit, onChanged, say }) {
       ) : <div className="small muted">No works listed.</div>}
       {plan.materials && <div className="small"><span className="muted">Materials for the week: </span><span style={{ whiteSpace: 'pre-wrap' }}>{plan.materials}</span></div>}
       {plan.remarks && <div className="small"><span className="muted">Remarks: </span>{plan.remarks}</div>}
-      {plan.changed_at && <div className="plan-changed">Changed by admin · {new Date(plan.changed_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}</div>}
+      {plan.changed_at && <div className="plan-changed">Changed by admin · {new Date(plan.changed_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: COMPANY.tz })}</div>}
       {!isAdmin && plan.admin_note && <div className="plan-note"><b>Admin:</b> {plan.admin_note}</div>}
       {isAdmin && (
         <div className="plan-review no-print">

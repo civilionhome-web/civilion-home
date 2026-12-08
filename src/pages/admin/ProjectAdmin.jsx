@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { COMPANY } from '../../company';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { supabase, must } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
@@ -44,7 +45,7 @@ export default function ProjectAdmin() {
           {Number(project.contract_amount) > 0 && vo && (
             <div className="small" style={{ marginTop: 2 }}>
               Contract {inr(project.contract_amount)} · Variations{vo.items.length ? ` (${vo.items.length})` : ''}{' '}
-              <b className={vo.total > 0 ? 'amber' : vo.total < 0 ? 'green' : ''}>{vo.total > 0 ? '+' : ''}{vo.total ? inr(vo.total) : '₹0'}</b>
+              <b className={vo.total > 0 ? 'amber' : vo.total < 0 ? 'green' : ''}>{vo.total > 0 ? '+' : ''}{vo.total ? inr(vo.total) : `${COMPANY.symbol}0`}</b>
               {' '}· <b>Total {inr(Number(project.contract_amount) + vo.total)}</b>
             </div>
           )}
@@ -82,8 +83,8 @@ const FIELDS = [
   ['start_date', 'Project start date', 'date'],
   ['completion_date', 'Completion date as per agreement', 'date'],
   ['handover_target', 'Handover target text (used only if no completion date)', 'text', 'Aug 2027'],
-  ['contract_amount', 'Contract amount incl. GST (₹)', 'number'],
-  ['boq_amount', 'BOQ amount (₹)', 'number'],
+  ['contract_amount', `Contract amount incl. ${COMPANY.tax.name} (${COMPANY.symbol.trim()})`, 'number'],
+  ['boq_amount', `BOQ amount (${COMPANY.symbol.trim()})`, 'number'],
   ['client_currency', 'Client\'s currency for "≈" amounts', 'select', ['AED', 'SAR', 'QAR', 'OMR', 'KWD', 'BHD', 'USD', 'GBP', 'EUR', 'AUD', 'CAD', 'SGD', 'INR']],
   ['pm_name', 'Project manager name', 'text'],
   ['pm_phone', 'PM WhatsApp number (with country code)', 'tel', '919876543210'],
@@ -176,11 +177,11 @@ function Overview({ project, reloadProject, say }) {
       <div className="small muted">Overall % complete ({project.percent_complete || 0}%) and the current-work line are worked out automatically from the <b>Stages</b> tab.</div>
       <label className="field"><span>How to pay (shown to the client — your bank details, IFSC, SWIFT, notes)</span>
         <textarea className="textarea" rows={6} value={f.payment_instructions || ''} onChange={set('payment_instructions')}
-          placeholder={'Account name: Civilion Builders and Developers LLP\nBank: …\nAccount no: …\nIFSC: …\nSWIFT (for transfers from abroad): …'} />
+          placeholder={COMPANY.bankHint} />
       </label>
       <label className="row small" style={{ alignItems: 'flex-start' }}>
         <input type="checkbox" style={{ marginTop: 3 }} checked={project.overdue_reminders !== false} onChange={toggleOverdue} />
-        <span><b>Daily overdue-payment reminder</b> — while a bill is past its due date, the client gets one reminder every morning at 10 am IST (app, phone and email). Untick if you've agreed extra time.</span>
+        <span><b>Daily overdue-payment reminder</b>{` — while a bill is past its due date, the client gets one reminder every morning at 10 am ${COMPANY.tzLabel} (app, phone and email). Untick if you've agreed extra time.`}</span>
       </label>
       <ErrorBox error={error} />
       <div className="toolbar">

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { COMPANY } from '../../company';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
 import { longDate } from '../../lib/format';
@@ -7,7 +8,7 @@ import { Spinner, ErrorBox, useToast } from '../../components/ui';
 const appUrl = () => window.location.origin + import.meta.env.BASE_URL.replace(/\/$/, '');
 
 function inviteText(name) {
-  return `Hello${name ? ' ' + name.split(' ')[0] : ''}, you've been added to the Civilion Home staff team.\n\n`
+  return `Hello${name ? ' ' + name.split(' ')[0] : ''}, you've been added to the ${COMPANY.appName} staff team.\n\n`
     + `1. Open ${appUrl()}\n2. Enter this email address and tap "Email me a code"\n3. Type the 6-digit code from your email\n\n`
     + 'You will land in the admin panel. Tip: use "Add to Home screen" to keep it like an app.';
 }
@@ -150,7 +151,7 @@ export default function Team() {
                     <td>{i.role === 'admin' ? 'Admin' : 'Staff'}</td>
                     <td className="small">{longDate(i.created_at)}</td>
                     <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
-                      <a className="btn ghost small" href={`mailto:${i.email}?subject=${encodeURIComponent('Your Civilion Home staff access')}&body=${encodeURIComponent(inviteText(i.full_name))}`}>Email invite</a>{' '}
+                      <a className="btn ghost small" href={`mailto:${i.email}?subject=${encodeURIComponent(`Your ${COMPANY.appName} staff access`)}&body=${encodeURIComponent(inviteText(i.full_name))}`}>Email invite</a>{' '}
                       <button className="btn ghost small" onClick={() => copyInvite(i)}>Copy invite</button>{' '}
                       <button className="btn danger small" onClick={() => cancelInvite(i)}>Cancel</button>
                     </td>
