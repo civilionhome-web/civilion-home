@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
+import { COMPANY } from '../../company';
 import { supabase } from '../../lib/supabase';
 import { useProject } from './ClientLayout';
-import { inr, lakhs, money, shortDate, longDate } from '../../lib/format';
+import { inr, lakhs, money, shortDate, longDate, vatLine } from '../../lib/format';
 import { openFile } from '../../lib/files';
 import { useInrRate } from '../../lib/fx';
 import { Spinner, Sheet } from '../../components/ui';
@@ -40,7 +41,7 @@ export default function Payments() {
         <h1>Bills &amp; payments</h1>
         {contract > 0 && (
           <div className="sub" style={{ fontSize: 13.5 }}>
-            Contract {inr(contract)} incl. GST{Number(project.boq_amount) > 0 ? ` · BOQ ${inr(project.boq_amount)}` : ''}
+            Contract {inr(contract)}{` incl. ${COMPANY.tax.name}`}{Number(project.boq_amount) > 0 ? ` · BOQ ${inr(project.boq_amount)}` : ''}
             {vo.total !== 0 && <><br />Variations {vo.total > 0 ? '+' : ''}{inr(vo.total)} · <b>Total {inr(total)}</b></>}
           </div>
         )}
@@ -72,6 +73,7 @@ export default function Payments() {
               <span style={{ fontFamily: 'var(--display)', fontSize: 26, fontWeight: 800 }}>{inr(b.amount)}</span>
               {rate && <span style={{ fontSize: 13, color: 'var(--amber-ink)' }}>≈ {money(Number(b.amount) * rate, project.client_currency)}</span>}
             </div>
+            {vatLine(b.amount) && <div style={{ fontSize: 12.5, color: 'var(--amber-ink)' }}>{vatLine(b.amount)}</div>}
             {(b.percent_of_contract || b.details) && (
               <div style={{ fontSize: 12.5, color: 'var(--amber-ink)' }}>
                 {[b.percent_of_contract ? `${Number(b.percent_of_contract)}% of contract` : '', b.details].filter(Boolean).join(' · ')}
@@ -118,12 +120,12 @@ export default function Payments() {
             </div>
           ))}
         </div>
-        <div className="small muted">Bills are in INR. Pay by bank transfer, exchange house or NRE account. Never cash.</div>
+        <div className="small muted">{COMPANY.billsNote}</div>
       </div>
 
       {howTo && (
         <Sheet title="How to pay" onClose={() => setHowTo(false)}>
-          <div className="pre">{project.payment_instructions || 'Your project manager will share Civilion\'s bank details with you. Please always confirm account details on a call before your first transfer.'}</div>
+          <div className="pre">{project.payment_instructions || `Your project manager will share ${COMPANY.brand}'s bank details with you. Please always confirm account details on a call before your first transfer.`}</div>
           <div className="small muted">After paying, send the transfer receipt in Chat so we can issue your receipt.</div>
           <button className="btn" onClick={() => setHowTo(false)}>Done</button>
         </Sheet>

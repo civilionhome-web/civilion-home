@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { COMPANY } from '../../company';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
@@ -16,7 +17,7 @@ function ago(iso) {
   if (h < 24) return `${h} h ago`;
   const d = Math.round(h / 24);
   if (d < 7) return `${d} day${d > 1 ? 's' : ''} ago`;
-  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+  return new Date(iso).toLocaleDateString(COMPANY.locale, { day: 'numeric', month: 'short', timeZone: COMPANY.tz });
 }
 
 // Unread count for the bell, kept live
@@ -98,7 +99,7 @@ export default function Notifications() {
     on: 'On — you’ll get alerts on this phone even when the app is closed.',
     off: 'Off on this phone.',
     blocked: 'Blocked. Allow notifications for this app in your phone or browser settings.',
-    'ios-install': 'On iPhone: tap Share → “Add to Home Screen”, open Civilion Home from the home screen, then come back here.',
+    'ios-install': `On iPhone: tap Share → “Add to Home Screen”, open ${COMPANY.appName} from the home screen, then come back here.`,
     unsupported: 'This browser can’t show phone notifications. Try Chrome on Android, or Safari after adding to the Home Screen on iPhone.',
     '…': 'Checking…',
   }[push];

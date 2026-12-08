@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
+import { COMPANY } from '../../company';
 import { useProject } from './ClientLayout';
 import { digitsOnly, initials } from '../../lib/format';
 import { Icon } from '../../components/ui';
@@ -7,7 +8,7 @@ import ChatView from '../../components/ChatView';
 export default function Chat() {
   const { project } = useProject();
   const loc = useLocation();
-  const pm = project.pm_name || 'Civilion team';
+  const pm = project.pm_name || `${COMPANY.brand} team`;
   const wa = digitsOnly(project.pm_phone);
 
   return (
@@ -17,7 +18,7 @@ export default function Chat() {
         <div className="avatar">{initials(pm)}</div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 600, fontSize: 15 }}>{pm}</div>
-          <div className="small muted">Project manager · replies in IST working hours</div>
+          <div className="small muted">Project manager {`· replies in ${COMPANY.tzLabel} working hours`}</div>
         </div>
         {wa && (
           <a className="circle" style={{ background: 'var(--maroon-tint)', color: 'var(--maroon)' }} aria-label={`WhatsApp video call with ${pm}`}
