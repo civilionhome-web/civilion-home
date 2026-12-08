@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { COMPANY } from '../../company';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
@@ -80,7 +81,7 @@ export default function Home() {
           <div className="row" style={{ gap: 6 }}>
             {isStaff && <Link to="/admin" className="round-btn" style={{ width: 'auto', padding: '0 12px', borderRadius: 22, fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>Admin</Link>}
             <Bell count={unread} />
-            <button className="round-btn" aria-label="Sign out" onClick={() => { if (window.confirm('Sign out of Civilion Home?')) signOut(); }}><Icon name="logout" size={20} /></button>
+            <button className="round-btn" aria-label="Sign out" onClick={() => { if (window.confirm(`Sign out of ${COMPANY.appName}?`)) signOut(); }}><Icon name="logout" size={20} /></button>
           </div>
         </div>
         {projects.length > 1 && (
@@ -168,7 +169,7 @@ export default function Home() {
             <div className="between small"><span className="muted">Contract (as per agreement)</span><b>{inr(contract)}</b></div>
             <div className="between small">
               <span className="muted">Variations{d.vo.items.length ? ` (${d.vo.items.length} approved)` : ''}</span>
-              <b className={voTotal > 0 ? 'amber' : voTotal < 0 ? 'green' : ''}>{voTotal > 0 ? '+' : ''}{voTotal ? inr(voTotal) : '₹0'}</b>
+              <b className={voTotal > 0 ? 'amber' : voTotal < 0 ? 'green' : ''}>{voTotal > 0 ? '+' : ''}{voTotal ? inr(voTotal) : `${COMPANY.symbol}0`}</b>
             </div>
             <div className="between" style={{ borderTop: '1px solid var(--line, #e7e2dc)', paddingTop: 6 }}>
               <span style={{ fontWeight: 600, fontSize: 14 }}>Total project cost</span><b style={{ fontSize: 16 }}>{inr(totalCost)}</b>
@@ -184,7 +185,7 @@ export default function Home() {
           </Link>
           <Link to="/chat" className="card tile-link" style={{ gap: 2, padding: 12 }}>
             <div className="label">Project manager</div>
-            <div className="big" style={{ fontSize: 17 }}>{project.pm_name || 'Civilion team'}</div>
+            <div className="big" style={{ fontSize: 17 }}>{project.pm_name || `${COMPANY.brand} team`}</div>
             <div className="small" style={{ color: 'var(--maroon)', fontWeight: 600 }}>Message</div>
           </Link>
         </div>

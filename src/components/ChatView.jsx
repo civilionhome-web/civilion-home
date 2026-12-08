@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { COMPANY } from '../company';
 import { Link } from 'react-router-dom';
 import { supabase, must } from '../lib/supabase';
 import { uploadFile } from '../lib/files';
@@ -93,7 +94,7 @@ export default function ChatView({ projectId, staffView = false, quickReplies = 
               {showDay && <div className="day-chip">{day === longDate(new Date()) ? 'Today' : day}</div>}
               {m.auto ? (
                 <div className={`bubble auto ${staffView ? 'me' : 'them'}`}>
-                  <div className="auto-label">Civilion Home · update</div>
+                  <div className="auto-label">{COMPANY.appName} · update</div>
                   <b>{m.body.split('\n')[0]}</b>
                   {m.body.includes('\n') && <div>{m.body.slice(m.body.indexOf('\n') + 1)}</div>}
                   {m.link && !staffView && <Link className="auto-open" to={m.link}>Open ›</Link>}

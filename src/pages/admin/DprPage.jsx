@@ -1,5 +1,6 @@
 // Evening DPR (daily progress report) — internal, staff only.
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { COMPANY } from '../../company';
 import { useSearchParams } from 'react-router-dom';
 import { supabase, must } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
@@ -12,7 +13,7 @@ import { shareDprPdf } from '../../lib/planPdf';
 
 const WORK_STATUS = { done: 'Done', partly: 'Partly done', not_done: 'Not done', extra: 'Extra work' };
 const labourTotal = (r) => (r.labour || []).reduce((s, l) => s + (parseInt(l.count, 10) || 0), 0);
-const fmtTime = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
+const fmtTime = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: COMPANY.tz });
 
 export default function DprPage() {
   const { isAdmin, isPm, user } = useAuth();

@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 
 // Public half of the push key pair (the private half lives only in the Supabase function secrets)
-export const VAPID_PUBLIC_KEY = 'BNgju1XLLKxEA9HUmYbUWnSrwby-ZUpmKo7QXTZfNjhYQ4o1sh_r0cryaKczrlIbav2XJ9HayU2fK9fqMaSFyao';
+export const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY || 'BNgju1XLLKxEA9HUmYbUWnSrwby-ZUpmKo7QXTZfNjhYQ4o1sh_r0cryaKczrlIbav2XJ9HayU2fK9fqMaSFyao';
 
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;

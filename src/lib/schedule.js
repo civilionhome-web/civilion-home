@@ -1,10 +1,12 @@
 // Time schedule + hindrance calculations. Dates are 'YYYY-MM-DD' strings.
 
+import { COMPANY } from '../company';
+
 const DAY = 86400000;
 const toUtc = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
 const fromUtc = (t) => new Date(t).toISOString().slice(0, 10);
 
-export const todayStr = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+export const todayStr = () => new Date().toLocaleDateString('en-CA', { timeZone: COMPANY.tz });
 
 export const CAUSES = {
   client: 'Client',

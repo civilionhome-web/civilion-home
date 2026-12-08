@@ -1,4 +1,5 @@
 import { NavLink, Outlet, Link } from 'react-router-dom';
+import { COMPANY } from '../../company';
 import { useAuth } from '../../lib/auth';
 import { StaffBell } from './StaffAlerts';
 
@@ -7,7 +8,7 @@ export default function AdminLayout() {
   return (
     <div className="admin">
       <header className="admin-top">
-        <Link to="/admin" className="brand">Civilion Home · Admin</Link>
+        <Link to="/admin" className="brand">{COMPANY.appName} · Admin</Link>
         <NavLink to="/admin" end>Projects</NavLink>
         <NavLink to="/admin/planner">Day planner</NavLink>
         <NavLink to="/admin/weekly">Weekly plan</NavLink>

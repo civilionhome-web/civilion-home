@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { COMPANY } from '../../company';
 import { Outlet, useLocation, Link } from 'react-router-dom';
 import { supabase, must } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
@@ -54,7 +55,7 @@ export default function ClientLayout() {
           <div className="logo-box" style={{ border: '1px solid var(--line)' }}><Logo width={130} /></div>
           <h1>Your project isn't linked yet</h1>
           <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>
-            You're signed in as <b>{user?.phone ? `+${user.phone}` : user?.email}</b>, but no Civilion project is linked to it.
+            You're signed in as <b>{user?.phone ? `+${user.phone}` : user?.email}</b>{`, but no ${COMPANY.brand} project is linked to it.`}
             Please ask your project manager to add this {user?.phone ? 'number' : 'email'} to your project, then reopen the app.
           </p>
           <ErrorBox error={error} />
@@ -97,7 +98,7 @@ function NamePrompt({ onDone }) {
   return (
     <div className="sheet-back">
       <form className="sheet" onSubmit={save} aria-label="Your name">
-        <h2 style={{ fontSize: 20 }}>Welcome to Civilion Home</h2>
+        <h2 style={{ fontSize: 20 }}>{`Welcome to ${COMPANY.appName}`}</h2>
         <p className="muted" style={{ margin: 0 }}>What should we call you? Your name shows on your messages and decisions.</p>
         <label className="field"><span>Your name</span>
           <input className="input" required autoFocus autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />

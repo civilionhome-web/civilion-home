@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { COMPANY } from '../../company';
 import { supabase, must, CLIENT_LOGIN } from '../../lib/supabase';
 import { uploadFile, removeFile, openFile } from '../../lib/files';
 import { inr, delta, shortDate, longDate, digitsOnly, timeIn, IST } from '../../lib/format';
@@ -35,7 +36,7 @@ function clientInvite(r, appUrl) {
   const how = (CLIENT_LOGIN === 'email' || !r.phone_digits) && r.email
     ? `Sign in with your email (${r.email}): tap "Email me a code" and type the 6-digit code we send you.`
     : 'Sign in with this mobile number and the code we send you.';
-  return `Hello${first}, you can now follow your home's construction on Civilion Home.\n\n${appUrl}\n\n${how}\n\nTip: use "Add to Home screen" to keep it like an app.`;
+  return `Hello${first}, you can now follow your home's construction on ${COMPANY.appName}.\n\n${appUrl}\n\n${how}\n\nTip: use "Add to Home screen" to keep it like an app.`;
 }
 
 export function ClientsSection({ project, say }) {
@@ -90,7 +91,7 @@ export function ClientsSection({ project, say }) {
     <>
       <div className="card small" style={{ lineHeight: 1.55 }}>
         <div>
-          Add each person who should see this project (husband, wife, parents in Kerala…). They open <b>{appUrl}</b>, sign in with the
+          {`Add each person who should see this project (${COMPANY.familyHint}). They open `}<b>{appUrl}</b>, sign in with the
           same {emailOnly ? 'email' : 'email or mobile number'}, and see this project straight away. You can correct a name, email or mobile in the list.
         </div>
       </div>
@@ -111,7 +112,7 @@ export function ClientsSection({ project, say }) {
                   {r.phone_digits && <><a className="btn ghost small" target="_blank" rel="noreferrer"
                     href={`https://wa.me/${r.phone_digits}?text=${encodeURIComponent(clientInvite(r, appUrl))}`}>WhatsApp invite</a>{' '}</>}
                   {r.email && <><a className="btn ghost small"
-                    href={`mailto:${r.email}?subject=${encodeURIComponent('Follow your home on Civilion Home')}&body=${encodeURIComponent(clientInvite(r, appUrl))}`}>Email invite</a>{' '}</>}
+                    href={`mailto:${r.email}?subject=${encodeURIComponent(`Follow your home on ${COMPANY.appName}`)}&body=${encodeURIComponent(clientInvite(r, appUrl))}`}>Email invite</a>{' '}</>}
                   <button className="btn ghost small" onClick={() => copy(r, appUrl)}>Copy</button>{' '}
                   <button className="btn danger small" disabled={busy} onClick={() => remove(r)}>Remove</button>
                 </td>
@@ -546,7 +547,7 @@ export function BillsSection({ project, say }) {
         <div className="form-grid">
           <label className="field"><span>Bill no.</span><input className="input" type="number" required value={f.number} onChange={set('number')} /></label>
           <label className="field"><span>Title</span><input className="input" required placeholder="First floor slab" value={f.title} onChange={set('title')} /></label>
-          <label className="field"><span>Amount (₹)</span><input className="input" type="number" step="any" required value={f.amount} onChange={set('amount')} onBlur={autoPct} /></label>
+          <label className="field"><span>{`Amount (${COMPANY.symbol.trim()}${COMPANY.tax.rate ? `, incl. ${COMPANY.tax.rate * 100}% ${COMPANY.tax.name}` : ''})`}</span><input className="input" type="number" step="any" required value={f.amount} onChange={set('amount')} onBlur={autoPct} /></label>
           <label className="field"><span>% of contract</span><input className="input" type="number" step="any" value={f.percent_of_contract} onChange={set('percent_of_contract')} /></label>
           <label className="field"><span>Status</span>
             <select className="select" value={f.status} onChange={set('status')}><option value="upcoming">Upcoming</option><option value="due">Due now</option><option value="paid">Paid</option></select>
@@ -658,7 +659,7 @@ export function DecisionsSection({ project, say }) {
             <div className="form-grid">
               <label className="field"><span>Name</span><input className="input" placeholder="Kajaria matt, Ivory" value={o.name} onChange={(e) => setOpt(i, 'name', e.target.value)} /></label>
               <label className="field"><span>Detail</span><input className="input" placeholder="800 × 800 mm · in BOQ item F1" value={o.detail} onChange={(e) => setOpt(i, 'detail', e.target.value)} /></label>
-              <label className="field"><span>Extra cost ₹ (0 = none, minus = saving; an extra cost is billed automatically, due the day the client approves)</span><input className="input" type="number" step="any" value={o.cost_delta} onChange={(e) => setOpt(i, 'cost_delta', e.target.value)} /></label>
+              <label className="field"><span>{`Extra cost ${COMPANY.symbol.trim()} (0 = none, minus = saving; an extra cost is billed automatically, due the day the client approves)`}</span><input className="input" type="number" step="any" value={o.cost_delta} onChange={(e) => setOpt(i, 'cost_delta', e.target.value)} /></label>
               <label className="field"><span>Photo (optional)</span><input type="file" accept="image/*" onChange={(e) => setOpt(i, 'file', e.target.files?.[0] || null)} /></label>
             </div>
           </div>
