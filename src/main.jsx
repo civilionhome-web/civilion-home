@@ -24,6 +24,7 @@ import DayPlanner from './pages/admin/DayPlanner';
 import StaffAlerts from './pages/admin/StaffAlerts';
 import DprPage from './pages/admin/DprPage';
 import WeeklyPlanner from './pages/admin/WeeklyPlanner';
+import Leads, { LeadDetail } from './pages/admin/Leads';
 
 function RequireAuth({ children, staff = false }) {
   const { session, loading, isStaff, profile } = useAuth();
@@ -58,6 +59,8 @@ function App() {
             <Route path="alerts" element={<StaffAlerts />} />
             <Route path="dpr" element={<DprPage />} />
             <Route path="weekly" element={<WeeklyPlanner />} />
+            <Route path="leads" element={<Leads />} />
+            <Route path="leads/:id" element={<LeadDetail />} />
           </Route>
           <Route element={<RequireAuth><ClientLayout /></RequireAuth>}>
             <Route path="/" element={<Home />} />
