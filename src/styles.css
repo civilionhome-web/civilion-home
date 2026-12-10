@@ -133,6 +133,8 @@ h1, h2, h3 { font-family: var(--display); margin: 0; }
 .live-head .title { font-family: var(--display); font-size: 18px; font-weight: 700; flex: 1; }
 .video-box { position: relative; background: #000; aspect-ratio: 16 / 9; width: 100%; }
 .video-box video, .video-box iframe, .video-box img { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: contain; background: #000; }
+.ezviz-holder { position: absolute; inset: 0; overflow: hidden; }
+.ezviz-holder > * { max-width: 100%; }
 .video-box .overlay-msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; color: #b3a8a9; font-size: 14px; }
 .cam-chips { padding: 14px 16px; display: flex; gap: 8px; overflow-x: auto; }
 .cam-chip { flex: none; height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--dark-line); background: transparent; color: #f3eeee; font-size: 13px; font-weight: 500; cursor: pointer; }
