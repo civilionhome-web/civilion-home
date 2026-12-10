@@ -4,6 +4,7 @@ import { supabase, must, CLIENT_LOGIN } from '../../lib/supabase';
 import { uploadFile, removeFile, openFile } from '../../lib/files';
 import { inr, delta, shortDate, longDate, digitsOnly, timeIn, IST } from '../../lib/format';
 import { Photo, Spinner, ErrorBox, Icon } from '../../components/ui';
+import VideoPlayer from '../../components/VideoPlayer';
 
 // Loads rows of one table for the project
 function useRows(table, projectId, order = 'created_at', ascending = false) {
@@ -348,13 +349,24 @@ export function CameraSection({ project, say }) {
   const [cams, reloadCams, error, setError] = useRows('cameras', project.id, 'position', true);
   const [events, reloadEvents] = useRows('site_events', project.id, 'happened_at', false);
   const [busy, run] = useAction(setError);
-  const [c, setC] = useState({ name: '', stream_type: 'hls', url: '' });
+  const blankCam = (type) => ({ name: '', stream_type: type, url: '', serial: '', channel: '1', code: '' });
+  const [c, setC] = useState(blankCam('hls'));
   const [ev, setEv] = useState({ text: '', time: '' });
+  const [preview, setPreview] = useState(null);
 
   async function addCam(e) {
     e.preventDefault();
-    if (await run(() => must(supabase.from('cameras').insert({ ...c, name: c.name.trim(), url: c.url.trim(), project_id: project.id, position: cams.length })))) {
-      setC({ name: '', stream_type: c.stream_type, url: '' }); reloadCams(); say('Camera added');
+    let row = { name: c.name.trim(), stream_type: c.stream_type, url: c.url.trim(), project_id: project.id, position: cams.length };
+    if (c.stream_type === 'ezviz') {
+      const serial = c.serial.replace(/\s/g, '').toUpperCase();
+      const channel = Math.max(1, parseInt(c.channel, 10) || 1);
+      const code = c.code.trim().toUpperCase();
+      if (!/^[A-Z0-9]{6,}$/.test(serial)) { setError(new Error('Enter the camera serial number (letters and numbers, from the camera label or the EZVIZ app).')); return; }
+      if (code && !/^[A-Z]{6}$/.test(code)) { setError(new Error('The verification code is the 6 capital letters on the camera label. Leave it empty if video encryption is off.')); return; }
+      row = { ...row, url: `ezopen://${code ? `${code}@` : ''}open.ezviz.com/${serial}/${channel}.hd.live`, ezviz_serial: serial, ezviz_channel: channel };
+    }
+    if (await run(() => must(supabase.from('cameras').insert(row)))) {
+      setC(blankCam(c.stream_type)); reloadCams(); say('Camera added');
     }
   }
   const camUpdate = (id, patch) => run(() => must(supabase.from('cameras').update(patch).eq('id', id))).then(reloadCams);
@@ -387,6 +399,7 @@ export function CameraSection({ project, say }) {
     hls: 'A live stream link ending in .m3u8 (from MediaMTX, a camera cloud service, etc.)',
     embed: 'An embed link, e.g. https://www.youtube.com/embed/VIDEO_ID for an unlisted YouTube Live stream',
     image: 'A snapshot image link the camera updates; the app reloads it every 10 seconds',
+    ezviz: 'An EZVIZ camera on the company EZVIZ account. The serial number is on the camera label, or in the EZVIZ app under the camera\'s settings. Clients only ever see the cameras of their own site.',
   }[c.stream_type];
 
   return (
@@ -401,7 +414,10 @@ export function CameraSection({ project, say }) {
               <tr key={cam.id}>
                 <td><input className="input" style={{ height: 38, fontSize: 14 }} defaultValue={cam.name} aria-label="Camera name" onBlur={(e) => e.target.value !== cam.name && camUpdate(cam.id, { name: e.target.value })} /></td>
                 <td>{cam.stream_type}</td>
-                <td><input className="input" style={{ height: 38, fontSize: 13, minWidth: 260 }} defaultValue={cam.url} aria-label="Camera link" onBlur={(e) => e.target.value !== cam.url && camUpdate(cam.id, { url: e.target.value.trim() })} /></td>
+                <td>{cam.stream_type === 'ezviz'
+                  ? <div className="row" style={{ gap: 8 }}><span className="small">Serial {cam.ezviz_serial} · channel {cam.ezviz_channel}</span>
+                      <button type="button" className="btn small ghost" onClick={() => setPreview(preview?.id === cam.id ? null : cam)}>{preview?.id === cam.id ? 'Close preview' : 'Preview'}</button></div>
+                  : <input className="input" style={{ height: 38, fontSize: 13, minWidth: 260 }} defaultValue={cam.url} aria-label="Camera link" onBlur={(e) => e.target.value !== cam.url && camUpdate(cam.id, { url: e.target.value.trim() })} />}</td>
                 <td><input type="checkbox" checked={cam.active} aria-label="Show to client" onChange={(e) => camUpdate(cam.id, { active: e.target.checked })} /></td>
                 <td><button className="btn danger small" disabled={busy} onClick={() => camDelete(cam)}>Remove</button></td>
               </tr>
@@ -410,16 +426,30 @@ export function CameraSection({ project, say }) {
           </tbody>
         </table>
       </div>
+      {preview && (
+        <div style={{ maxWidth: 560 }}>
+          <div className="small muted" style={{ marginBottom: 4 }}>Preview: {preview.name}</div>
+          <VideoPlayer camera={preview} />
+        </div>
+      )}
       <form className="card" onSubmit={addCam}>
         <div className="form-grid">
           <label className="field"><span>Camera name</span><input className="input" required placeholder="Front elevation" value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} /></label>
           <label className="field"><span>Type</span>
             <select className="select" value={c.stream_type} onChange={(e) => setC({ ...c, stream_type: e.target.value })}>
-              <option value="hls">Live stream (.m3u8)</option><option value="embed">Embed / YouTube Live</option><option value="image">Snapshot image</option>
+              <option value="ezviz">EZVIZ camera</option><option value="hls">Live stream (.m3u8)</option><option value="embed">Embed / YouTube Live</option><option value="image">Snapshot image</option>
             </select>
           </label>
         </div>
-        <label className="field"><span>Link</span><input className="input" required type="url" value={c.url} onChange={(e) => setC({ ...c, url: e.target.value })} /></label>
+        {c.stream_type === 'ezviz' ? (
+          <div className="form-grid">
+            <label className="field"><span>Serial number</span><input className="input" required placeholder="e.g. BD1234567" value={c.serial} onChange={(e) => setC({ ...c, serial: e.target.value })} /></label>
+            <label className="field"><span>Channel</span><input className="input" inputMode="numeric" value={c.channel} onChange={(e) => setC({ ...c, channel: e.target.value })} /></label>
+            <label className="field"><span>Verification code (if video encryption is on)</span><input className="input" placeholder="6 capital letters on the label" value={c.code} onChange={(e) => setC({ ...c, code: e.target.value })} /></label>
+          </div>
+        ) : (
+          <label className="field"><span>Link</span><input className="input" required type="url" value={c.url} onChange={(e) => setC({ ...c, url: e.target.value })} /></label>
+        )}
         <div className="small muted">{hint}</div>
         <div><button className="btn" disabled={busy}>Add camera</button></div>
       </form>
