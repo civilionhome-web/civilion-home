@@ -19,6 +19,7 @@ const COMPANIES = {
   dubai: {
     tz: 'Asia/Dubai',
     utcOffsetMin: 240,                     // UTC+4, no daylight saving
+    projectRef: 'cftufactfvocbxxqatbl',    // Dubai Supabase project (Mumbai), for its notify Edge Function
     team: 'CiviLion team',
     app: 'CiviLion Home',
     // AED 1,234,567 (western grouping)
@@ -31,10 +32,13 @@ $$;`,
 };
 
 const KERALA_OFFSET = 330;                 // Asia/Kolkata = UTC+5:30
+const KERALA_REF = 'uflbaasiqfpafltbgfqf'; // Kerala Supabase project
 
 export function convert(sql, c) {
   let out = sql;
   out = out.replaceAll("'Asia/Kolkata'", `'${c.tz}'`);
+  // notifications must go to this company's own Edge Function, never Kerala's
+  out = out.replaceAll(`https://${KERALA_REF}.supabase.co`, `https://${c.projectRef}.supabase.co`);
 
   // cron: same local time -> new UTC time
   const shift = KERALA_OFFSET - c.utcOffsetMin;           // minutes to add to the UTC time
@@ -62,6 +66,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const dest = join(here, name, basename(file));
   mkdirSync(dirname(dest), { recursive: true });
   writeFileSync(dest, `-- GENERATED for ${name} from supabase/${basename(file)} by make-company-sql.mjs. Do not edit by hand.\n` + convert(src, c));
-  const left = (convert(src, c).match(/Asia\/Kolkata|Civilion team|'₹'/g) || []).length;
+  const left = (convert(src, c).match(new RegExp(`Asia/Kolkata|Civilion team|'₹'|${KERALA_REF}`, 'g')) || []).length;
   console.log(`wrote ${dest}${left ? `  (WARNING: ${left} Kerala values left)` : ''}`);
 }
