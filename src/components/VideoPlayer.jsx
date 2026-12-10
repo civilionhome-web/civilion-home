@@ -17,6 +17,42 @@ async function ezvizKey(projectId) {
   return ezvizKeys[projectId];
 }
 
+// EZVIZ camera shared to the client's own EZVIZ account: the video plays in the EZVIZ app.
+const EZVIZ_ANDROID = 'com.ezviz';
+const EZVIZ_IOS = 'https://apps.apple.com/app/ezviz/id886947564';
+const EZVIZ_PLAY = `https://play.google.com/store/apps/details?id=${EZVIZ_ANDROID}`;
+function openEzvizApp() {
+  const ua = navigator.userAgent || '';
+  if (/android/i.test(ua)) {
+    // opens the EZVIZ app if installed, otherwise its Play Store page
+    window.location.href = `intent://#Intent;package=${EZVIZ_ANDROID};S.browser_fallback_url=${encodeURIComponent(EZVIZ_PLAY)};end`;
+  } else if (/iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) {
+    window.location.href = EZVIZ_IOS; // the App Store shows "Open" when the app is installed
+  } else {
+    window.open(EZVIZ_PLAY, '_blank', 'noopener');
+  }
+}
+
+function EzvizAppCard({ camera }) {
+  const [help, setHelp] = useState(false);
+  return (
+    <div className="ezviz-app-card">
+      <div className="ezviz-app-title">{camera.name}</div>
+      <div className="ezviz-app-text">This site camera plays live in the free EZVIZ app.</div>
+      <button type="button" className="btn coral" onClick={openEzvizApp}>Watch live in EZVIZ app</button>
+      <button type="button" className="ezviz-app-help" onClick={() => setHelp(!help)}>{help ? 'Hide' : 'First time? How to set it up'}</button>
+      {help && (
+        <ol className="ezviz-app-steps">
+          <li>Install the EZVIZ app (iPhone: <a href={EZVIZ_IOS} target="_blank" rel="noreferrer">App Store</a>, Android: <a href={EZVIZ_PLAY} target="_blank" rel="noreferrer">Play Store</a>).</li>
+          <li>Sign up with your email or phone number. Choose <b>India</b> as the region, even if you live abroad.</li>
+          <li>Send that email or phone number to your project manager in Chat. We share your site cameras to it.</li>
+          <li>Accept the invitation in the EZVIZ app. Your site cameras then appear on its home screen.</li>
+        </ol>
+      )}
+    </div>
+  );
+}
+
 function EzvizView({ camera }) {
   const holder = useRef(null);
   const [err, setErr] = useState('');
@@ -48,11 +84,12 @@ function EzvizView({ camera }) {
   );
 }
 
-// Plays a site camera. Four kinds:
+// Plays a site camera. Five kinds:
 //  hls   – a .m3u8 live stream (from MediaMTX, a camera cloud service, etc.)
 //  embed – a page made for embedding (YouTube Live unlisted, camera cloud player)
 //  image – a snapshot image link that the camera refreshes; reloaded every 10 s
 //  ezviz – an EZVIZ camera, played with EZVIZ's web player (url = ezopen://... address)
+//  ezviz_app – an EZVIZ camera shared to the client's EZVIZ account; a button opens the EZVIZ app
 export default function VideoPlayer({ camera, onFullscreenRef }) {
   const box = useRef(null);
   const video = useRef(null);
@@ -100,12 +137,13 @@ export default function VideoPlayer({ camera, onFullscreenRef }) {
 
   const sep = camera.url.includes('?') ? '&' : '?';
   return (
-    <div className="video-box" ref={box}>
+    <div className={camera.stream_type === 'ezviz_app' ? 'video-box grow' : 'video-box'} ref={box}>
       {camera.stream_type === 'hls' && <video ref={video} muted playsInline controls autoPlay />}
       {camera.stream_type === 'embed' && (
         <iframe src={camera.url} title={`Live camera: ${camera.name}`} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />
       )}
       {camera.stream_type === 'ezviz' && <EzvizView camera={camera} />}
+      {camera.stream_type === 'ezviz_app' && <EzvizAppCard camera={camera} />}
       {camera.stream_type === 'image' && (
         <img src={`${camera.url}${sep}t=${tick}`} alt={`Latest view: ${camera.name}`} onError={() => setErr('The camera is offline right now.')} />
       )}
