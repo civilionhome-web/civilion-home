@@ -65,7 +65,7 @@ export default function LiveSite() {
               ))}
             </div>
             <div style={{ marginTop: 'auto', display: 'flex', gap: 10, paddingTop: 16 }}>
-              {cam && cam.stream_type !== 'image' && (
+              {cam && cam.stream_type !== 'image' && cam.stream_type !== 'ezviz_app' && (
                 <button className="btn dark-outline" style={{ flex: 1 }} onClick={() => fs.current?.()}>
                   <Icon name="expand" size={18} /> Full screen
                 </button>
