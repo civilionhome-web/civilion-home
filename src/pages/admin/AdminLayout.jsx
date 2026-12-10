@@ -13,6 +13,7 @@ export default function AdminLayout() {
         <NavLink to="/admin/planner">Day planner</NavLink>
         <NavLink to="/admin/weekly">Weekly plan</NavLink>
         <NavLink to="/admin/dpr">DPR</NavLink>
+        <NavLink to="/admin/leads">Leads</NavLink>
         {isAdmin && <NavLink to="/admin/team">Team</NavLink>}
         <Link to="/">Client view</Link>
         <StaffBell />
