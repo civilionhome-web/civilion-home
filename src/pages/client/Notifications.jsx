@@ -20,6 +20,9 @@ function ago(iso) {
   return new Date(iso).toLocaleDateString(COMPANY.locale, { day: 'numeric', month: 'short', timeZone: COMPANY.tz });
 }
 
+// Text put in the chat box when the client taps "Reply in chat" on a notification
+export const replyDraft = (title) => `About "${title}": `;
+
 // Unread count for the bell, kept live
 export function useUnread(projectId, userId) {
   const [count, setCount] = useState(0);
@@ -138,15 +141,22 @@ export default function Notifications() {
             {rows.map((n) => {
               const unread = !seenAt || n.created_at > seenAt;
               return (
-                <Link key={n.id} to={n.link || '/'} className={`notif-row${unread ? ' unread' : ''}`}>
+                <div key={n.id} className={`notif-row${unread ? ' unread' : ''}`}>
                   <span className="notif-icon"><Icon name={KIND_ICON[n.kind] || 'bell'} size={18} /></span>
                   <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: 'block', fontWeight: unread ? 700 : 600, fontSize: 14.5 }}>{n.title}</span>
-                    {n.body && <span className="small muted notif-body">{n.body}</span>}
-                    <span className="small muted" style={{ display: 'block', marginTop: 2 }}>{ago(n.created_at)}</span>
+                    <Link to={n.link || '/'} className="notif-open">
+                      <span style={{ display: 'block', fontWeight: unread ? 700 : 600, fontSize: 14.5 }}>{n.title}</span>
+                      {n.body && <span className="small muted notif-body">{n.body}</span>}
+                    </Link>
+                    <span className="notif-foot">
+                      <span className="small muted">{ago(n.created_at)}</span>
+                      <button type="button" className="notif-reply" onClick={() => nav('/chat', { state: { draft: replyDraft(n.title) } })}>
+                        <Icon name="chat" size={14} /> Reply in chat
+                      </button>
+                    </span>
                   </span>
                   {unread && <span className="notif-dot" aria-label="New" />}
-                </Link>
+                </div>
               );
             })}
           </div>
