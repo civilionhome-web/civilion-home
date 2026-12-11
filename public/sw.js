@@ -39,8 +39,9 @@ self.addEventListener('push', (e) => {
     body: d.body || '',
     icon: BASE + 'icons/icon-192.png',
     badge: BASE + 'icons/icon-192.png',
-    tag: d.tag || undefined,
-    renotify: !!d.tag,
+    // lead alerts each stay on the phone; other kinds replace the previous alert of the same kind
+    tag: d.tag && !String(d.tag).startsWith('lead') ? d.tag : undefined,
+    renotify: !!d.tag && !String(d.tag).startsWith('lead'),
     data: { url: d.url || BASE, title: d.title || '' },
     // client alerts (not staff /admin ones) get a "Reply in chat" button (Android / desktop Chrome)
     actions: d.url && !d.url.includes('/admin') ? [{ action: 'reply', title: 'Reply in chat' }] : [],
