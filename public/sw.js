@@ -41,13 +41,18 @@ self.addEventListener('push', (e) => {
     badge: BASE + 'icons/icon-192.png',
     tag: d.tag || undefined,
     renotify: !!d.tag,
-    data: { url: d.url || BASE },
+    data: { url: d.url || BASE, title: d.title || '' },
+    // client alerts (not staff /admin ones) get a "Reply in chat" button (Android / desktop Chrome)
+    actions: d.url && !d.url.includes('/admin') ? [{ action: 'reply', title: 'Reply in chat' }] : [],
   }));
 });
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || BASE;
+  const data = e.notification.data || {};
+  const url = e.action === 'reply'
+    ? self.location.origin + BASE + 'chat?draft=' + encodeURIComponent(`About "${data.title || ''}": `)
+    : data.url || BASE;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     const open = list.find((c) => c.url.startsWith(self.location.origin + BASE));
     if (open) { open.navigate(url).catch(() => {}); return open.focus(); }
