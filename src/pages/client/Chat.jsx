@@ -27,7 +27,7 @@ export default function Chat() {
       </div>
       <ChatView
         projectId={project.id}
-        initialText={loc.state?.draft || ''}
+        initialText={loc.state?.draft || new URLSearchParams(loc.search).get('draft') || ''}
         placeholder={`Message ${pm.split(' ')[0]} · English or Malayalam`}
         quickReplies={['Can we book a video call?', 'Please share fresh site photos']}
       />
