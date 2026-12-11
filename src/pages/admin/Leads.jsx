@@ -108,6 +108,25 @@ function clean(f, st) {
 }
 
 // ---------- List ----------
+// The notes written on a lead (newest first), shown on the leads list so its status is clear without opening it
+function noteDate(iso) {
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: COMPANY.tz });
+}
+function LeadNotesPreview({ notes }) {
+  const list = (notes || []).filter((n) => n.kind === 'note').sort((a, b) => b.created_at.localeCompare(a.created_at));
+  if (!list.length) return null;
+  return (
+    <div className="lead-notes">
+      {list.map((n) => (
+        <div key={n.id} className="lead-note">
+          <span className="lead-note-meta">{noteDate(n.created_at)}{n.author_name ? ` · ${n.author_name.split(' ')[0]}` : ''}</span>
+          <span className="lead-note-body">{n.body}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function Leads() {
   const { isAdmin, user } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -126,7 +145,7 @@ export default function Leads() {
 
   const load = useCallback(async () => {
     const { data, error: e } = await supabase.from('leads')
-      .select('*, assignee:profiles!leads_assigned_to_fkey(full_name)')
+      .select('*, assignee:profiles!leads_assigned_to_fkey(full_name), lead_notes(id, kind, body, author_name, created_at)')
       .order('updated_at', { ascending: false });
     if (e) setError(e); else setRows(data || []);
   }, []);
@@ -211,6 +230,7 @@ export default function Leads() {
                   {fu && <span style={{ color: fu.late ? 'var(--red, #b42318)' : 'var(--muted)', fontWeight: fu.late ? 600 : 400 }}>{fu.text}</span>}
                   {isAdmin && <span className="muted">{l.assigned_to === user.id ? 'You' : l.assignee?.full_name || 'Unassigned'}</span>}
                 </div>
+                <LeadNotesPreview notes={l.lead_notes} />
               </div>
             </Link>
           );
