@@ -362,3 +362,9 @@ h1, h2, h3 { font-family: var(--display); margin: 0; }
   .week-row { grid-template-columns: minmax(0, 1fr) 90px 38px; }
   .week-row .input:first-child { grid-column: 1 / -1; }
 }
+
+/* Leads list: notes shown under the follow-up line */
+.lead-notes { margin-top: 6px; padding-left: 10px; border-left: 3px solid var(--maroon-tint, #f3dede); display: flex; flex-direction: column; gap: 4px; }
+.lead-note { font-size: 13px; line-height: 1.4; }
+.lead-note-meta { color: var(--muted, #7a6f6f); font-size: 12px; margin-right: 6px; white-space: nowrap; }
+.lead-note-body { white-space: pre-wrap; overflow-wrap: anywhere; }
