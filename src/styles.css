@@ -258,6 +258,9 @@ h1, h2, h3 { font-family: var(--display); margin: 0; }
 .notif-row.unread { background: #fff8ef; }
 .notif-icon { width: 34px; height: 34px; border-radius: 17px; background: #f3e9e4; color: #8a1c22; display: grid; place-items: center; flex: none; }
 .notif-body { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.notif-open { display: block; color: inherit; text-decoration: none; }
+.notif-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.notif-reply { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--maroon, #8a1c22); color: var(--maroon, #8a1c22); background: #fff; border-radius: 999px; padding: 4px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .notif-dot { width: 9px; height: 9px; border-radius: 5px; background: #d9822b; flex: none; margin-top: 6px; }
 .switch { width: 50px; height: 30px; border-radius: 15px; border: 0; background: #d9d2cc; position: relative; flex: none; cursor: pointer; transition: background .2s; }
 .switch > span { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: left .2s; }
