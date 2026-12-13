@@ -368,3 +368,19 @@ h1, h2, h3 { font-family: var(--display); margin: 0; }
 .lead-note { font-size: 13px; line-height: 1.4; }
 .lead-note-meta { color: var(--muted, #7a6f6f); font-size: 12px; margin-right: 6px; white-space: nowrap; }
 .lead-note-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Variations: initially chosen → change → difference */
+.var-compare { display: flex; flex-direction: column; }
+.var-orig { background: var(--bg); border: 1px dashed var(--line); border-radius: 12px; padding: 10px 12px; }
+.var-label { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.var-name { font-weight: 600; font-size: 14.5px; }
+.var-math { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.var-arrow { text-align: center; color: var(--muted); font-size: 18px; line-height: 1; margin: 4px 0; }
+.var-diff { font-size: 13.5px; font-weight: 700; }
+.var-diff.up { color: var(--amber); }
+.var-diff.down { color: var(--green); }
+.option.static { cursor: default; }
+.var-box { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--bg); }
+.var-agree { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 12px; border: 1.5px solid var(--amber); background: var(--amber-tint); font-size: 13.5px; line-height: 1.45; cursor: pointer; }
+.var-agree input { width: 22px; height: 22px; flex: none; margin-top: 1px; accent-color: var(--maroon); }
+.var-summary { padding: 10px 12px; border-radius: 12px; background: var(--bg); font-size: 13.5px; line-height: 1.5; }
