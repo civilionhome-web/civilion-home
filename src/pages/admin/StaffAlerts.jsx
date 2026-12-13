@@ -97,7 +97,7 @@ export default function StaffAlerts() {
             style={{ width: '100%', textAlign: 'left', background: 'none', border: 0, borderBottom: '1px solid var(--line-soft)', cursor: 'pointer' }}>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: r.read_at ? 500 : 700 }}>{r.title}</div>
-              {r.body && <div className="small muted">{r.body}</div>}
+              {r.body && <div className="small muted" style={{ whiteSpace: 'pre-line' }}>{r.body}</div>}
               <div className="small muted">{new Date(r.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: COMPANY.tz })}</div>
             </div>
           </button>
