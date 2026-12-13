@@ -5,6 +5,8 @@ import { uploadFile, removeFile, openFile } from '../../lib/files';
 import { inr, delta, shortDate, longDate, digitsOnly, timeIn, IST } from '../../lib/format';
 import { Photo, Spinner, ErrorBox, Icon } from '../../components/ui';
 import VideoPlayer from '../../components/VideoPlayer';
+import VariationCompare from '../../components/VariationCompare';
+import { VARIATION_CATEGORIES, categoryLabel, rateDelta, qtyText } from '../../lib/variations';
 
 // Loads rows of one table for the project
 function useRows(table, projectId, order = 'created_at', ascending = false) {
@@ -614,15 +616,16 @@ function FileCell({ label, path, onPick, onRemove }) {
   );
 }
 
-// ---------------------------------------------------------------- Decisions
-const newOpt = () => ({ key: Math.random(), name: '', detail: '', cost_delta: '', file: null });
+// ---------------------------------------------------------------- Variations
+const newOpt = () => ({ key: Math.random(), name: '', detail: '', new_rate: '', cost_delta: '', file: null });
+const blankVar = { category: 'client_change', title: '', reference: '', due_date: '', original_choice: '', unit: '', quantity: '', original_rate: '', description: '' };
 
-export function DecisionsSection({ project, say }) {
+export function VariationsSection({ project, say }) {
   const [rows, reload, error, setError] = useRows('approvals', project.id);
   const [opts, setOpts] = useState([]);
   const [busy, run] = useAction(setError);
-  const [f, setF] = useState({ title: '', description: '', due_date: '', reference: '' });
-  const [options, setOptions] = useState([newOpt(), newOpt()]);
+  const [f, setF] = useState(blankVar);
+  const [options, setOptions] = useState([newOpt()]);
 
   const loadOpts = useCallback(async () => {
     const { data } = await supabase.from('approval_options').select('*').eq('project_id', project.id).order('position');
@@ -631,33 +634,38 @@ export function DecisionsSection({ project, say }) {
   useEffect(() => { loadOpts(); }, [loadOpts]);
 
   const setOpt = (i, k, v) => setOptions(options.map((o, j) => (j === i ? { ...o, [k]: v } : o)));
+  const head = { quantity: f.quantity === '' ? null : Number(f.quantity), original_rate: f.original_rate === '' ? null : Number(f.original_rate) };
+  const usesRates = head.quantity != null && head.original_rate != null;
+  const optDelta = (o) => (usesRates && o.new_rate !== '' ? rateDelta(head, o) : Number(o.cost_delta || 0));
+  const nextRef = `VO-${String((rows || []).length + 1).padStart(2, '0')}`;
 
   async function create(e) {
     e.preventDefault();
     const filled = options.filter((o) => o.name.trim());
     const ok = await run(async () => {
-      if (filled.length < 1) throw new Error('Add at least one option.');
+      if (filled.length < 1) throw new Error('Add the change (at least one option).');
+      if (!f.original_choice.trim()) throw new Error('Fill in what the client initially chose.');
+      if (usesRates && filled.some((o) => o.new_rate === '')) throw new Error('Enter the new rate for each option (or clear the quantity / original rate to enter amounts directly).');
       const a = await must(supabase.from('approvals').insert({
-        project_id: project.id, title: f.title.trim(), description: f.description.trim(), due_date: f.due_date || null, reference: f.reference.trim(),
+        project_id: project.id, category: f.category, title: f.title.trim(), reference: (f.reference.trim() || nextRef),
+        due_date: f.due_date || null, original_choice: f.original_choice.trim(), unit: f.unit.trim(),
+        quantity: head.quantity, original_rate: head.original_rate, description: f.description.trim(),
       }).select().single());
       for (let i = 0; i < filled.length; i++) {
         const o = filled[i];
         const photo_path = o.file ? await uploadFile(project.id, 'decisions', o.file) : null;
         await must(supabase.from('approval_options').insert({
-          approval_id: a.id, project_id: project.id, position: i, name: o.name.trim(), detail: o.detail.trim(), cost_delta: Number(o.cost_delta || 0), photo_path,
+          approval_id: a.id, project_id: project.id, position: i, name: o.name.trim(), detail: o.detail.trim(),
+          new_rate: usesRates && o.new_rate !== '' ? Number(o.new_rate) : null, cost_delta: optDelta(o), photo_path,
         }));
       }
     });
-    if (ok) {
-      setF({ title: '', description: '', due_date: '', reference: '' }); setOptions([newOpt(), newOpt()]);
-      reload(); loadOpts(); say('Sent to the client');
-    }
+    if (ok) { setF(blankVar); setOptions([newOpt()]); reload(); loadOpts(); say('Variation sent to the client for approval'); }
   }
 
   async function setStatus(a, status) {
     if (status === 'open' && a.status === 'decided') {
-      // Reopen a chosen decision: cancels its unpaid variation bill and notes it in the chat
-      if (await run(async () => { const { error: e } = await supabase.rpc('undo_decision', { p_approval: a.id }); if (e) throw e; })) { reload(); say('Decision reopened; its unpaid variation bill (if any) was cancelled'); }
+      if (await run(async () => { const { error: e } = await supabase.rpc('undo_decision', { p_approval: a.id }); if (e) throw e; })) { reload(); say('Variation reopened; its unpaid invoice (if any) was cancelled'); }
       return;
     }
     const patch = status === 'open' ? { status, chosen_option_id: null, decided_by: null, decided_by_name: '', decided_at: null } : { status };
@@ -672,37 +680,67 @@ export function DecisionsSection({ project, say }) {
     }
   }
 
+  const unit = f.unit.trim() || 'unit';
   if (!rows) return <Spinner />;
   return (
     <>
       <form className="card" onSubmit={create}>
-        <div className="card-title">Ask the client to decide</div>
+        <div className="card-title">New variation for client approval</div>
         <div className="form-grid">
-          <label className="field"><span>Title</span><input className="input" required placeholder="Living room floor tile" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
-          <label className="field"><span>Decide by</span><input className="input" type="date" value={f.due_date} onChange={(e) => setF({ ...f, due_date: e.target.value })} /></label>
-          <label className="field"><span>Reference (e.g. VO-03)</span><input className="input" value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} /></label>
+          <label className="field"><span>Why is there a variation?</span>
+            <select className="select" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>
+              {VARIATION_CATEGORIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+          </label>
+          <label className="field"><span>Title</span><input className="input" required placeholder={f.category === 'price_increase' ? 'Steel price increase' : 'Living room floor tile'} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
+          <label className="field"><span>Reference</span><input className="input" placeholder={nextRef} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} /></label>
+          <label className="field"><span>Approve by</span><input className="input" type="date" value={f.due_date} onChange={(e) => setF({ ...f, due_date: e.target.value })} /></label>
         </div>
-        <label className="field"><span>Explanation</span>
-          <textarea className="textarea" rows={3} placeholder="Pick one. Samples were shown on the 7 Nov video call. The upgrade is added as a variation order at the Annexure B rate."
+
+        <div className="var-box">
+          <b>What the client initially chose</b>
+          <label className="field"><span>As in the contract / BOQ</span><input className="input" required placeholder={f.category === 'price_increase' ? 'Fe 500 steel at the contract rate' : 'Kajaria 600 × 600 vitrified, ivory (BOQ F1)'} value={f.original_choice} onChange={(e) => setF({ ...f, original_choice: e.target.value })} /></label>
+          <div className="form-grid">
+            <label className="field"><span>Quantity (optional)</span><input className="input" type="number" step="any" min="0" placeholder="1200" value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value })} /></label>
+            <label className="field"><span>Unit</span><input className="input" placeholder="sqft / kg / bag / nos" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} /></label>
+            <label className="field"><span>{`Original rate ${COMPANY.symbol.trim()} per ${unit} (optional)`}</span><input className="input" type="number" step="any" min="0" placeholder="55" value={f.original_rate} onChange={(e) => setF({ ...f, original_rate: e.target.value })} /></label>
+          </div>
+          {usesRates && <div className="small muted">Original cost: {qtyText(head.quantity)} {unit} × {inr(head.original_rate)} = <b>{inr(head.quantity * head.original_rate)}</b>. Enter a new rate for each option and the difference is worked out.</div>}
+          {!usesRates && <div className="small muted">Fill quantity and original rate to work out the difference from rates, or leave them empty and enter each option’s difference as an amount.</div>}
+        </div>
+
+        <label className="field"><span>Explanation for the client</span>
+          <textarea className="textarea" rows={3} placeholder={f.category === 'price_increase' ? 'Steel prices have gone up by ₹8/kg since the contract was signed (supplier letter attached in Documents).' : 'Samples were shown on the 7 Nov video call.'}
             value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
         </label>
-        {options.map((o, i) => (
-          <div key={o.key} className="card" style={{ background: 'var(--bg)' }}>
-            <div className="between"><b>Option {i + 1}</b>
-              {options.length > 1 && <button type="button" className="linkish" onClick={() => setOptions(options.filter((_, j) => j !== i))}>Remove</button>}
+
+        {options.map((o, i) => {
+          const d = optDelta(o);
+          return (
+            <div key={o.key} className="card" style={{ background: 'var(--bg)' }}>
+              <div className="between"><b>{options.length > 1 ? `Change option ${i + 1}` : 'The change'}</b>
+                {options.length > 1 && <button type="button" className="linkish" onClick={() => setOptions(options.filter((_, j) => j !== i))}>Remove</button>}
+              </div>
+              <div className="form-grid">
+                <label className="field"><span>Changes to</span><input className="input" placeholder={f.category === 'price_increase' ? 'Fe 500 steel at today’s rate' : 'Somany 800 × 800 matt, ivory'} value={o.name} onChange={(e) => setOpt(i, 'name', e.target.value)} /></label>
+                <label className="field"><span>Detail</span><input className="input" placeholder="Brand, size, supplier quote…" value={o.detail} onChange={(e) => setOpt(i, 'detail', e.target.value)} /></label>
+                {usesRates
+                  ? <label className="field"><span>{`New rate ${COMPANY.symbol.trim()} per ${unit}`}</span><input className="input" type="number" step="any" min="0" value={o.new_rate} onChange={(e) => setOpt(i, 'new_rate', e.target.value)} /></label>
+                  : <label className="field"><span>{`Difference ${COMPANY.symbol.trim()} (extra = plus, saving = minus)`}</span><input className="input" type="number" step="any" value={o.cost_delta} onChange={(e) => setOpt(i, 'cost_delta', e.target.value)} /></label>}
+                <label className="field"><span>Photo (optional)</span><input type="file" accept="image/*" onChange={(e) => setOpt(i, 'file', e.target.files?.[0] || null)} /></label>
+              </div>
+              {usesRates && o.new_rate !== '' && (
+                <div className="small">Rate difference {delta(Number(o.new_rate) - head.original_rate).replace('No extra cost', '₹0')} per {unit} × {qtyText(head.quantity)} {unit} = <b>{delta(d)}</b> · new cost {inr(head.quantity * Number(o.new_rate))}</div>
+              )}
+              {!usesRates && o.cost_delta !== '' && <div className="small">Cost difference: <b>{delta(d)}</b></div>}
             </div>
-            <div className="form-grid">
-              <label className="field"><span>Name</span><input className="input" placeholder="Kajaria matt, Ivory" value={o.name} onChange={(e) => setOpt(i, 'name', e.target.value)} /></label>
-              <label className="field"><span>Detail</span><input className="input" placeholder="800 × 800 mm · in BOQ item F1" value={o.detail} onChange={(e) => setOpt(i, 'detail', e.target.value)} /></label>
-              <label className="field"><span>{`Extra cost ${COMPANY.symbol.trim()} (0 = none, minus = saving; an extra cost is billed automatically, due the day the client approves)`}</span><input className="input" type="number" step="any" value={o.cost_delta} onChange={(e) => setOpt(i, 'cost_delta', e.target.value)} /></label>
-              <label className="field"><span>Photo (optional)</span><input type="file" accept="image/*" onChange={(e) => setOpt(i, 'file', e.target.files?.[0] || null)} /></label>
-            </div>
-          </div>
-        ))}
+          );
+        })}
+        <div className="small muted">When the client approves (after ticking the confirmation), an invoice for an extra cost, or a credit for a saving, is added to their bills automatically.</div>
         <ErrorBox error={error} />
         <div className="toolbar">
-          <button type="button" className="btn ghost" onClick={() => setOptions([...options, newOpt()])}><Icon name="plus" size={18} /> Add option</button>
-          <button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send to client'}</button>
+          <button type="button" className="btn ghost" onClick={() => setOptions([...options, newOpt()])}><Icon name="plus" size={18} /> Add another option</button>
+          <button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send to client for approval'}</button>
         </div>
       </form>
 
@@ -713,20 +751,19 @@ export function DecisionsSection({ project, say }) {
           <div key={a.id} className="card">
             <div className="between">
               <b>{a.reference ? `${a.reference} · ` : ''}{a.title}</b>
-              <span className={`pill ${a.status === 'decided' ? 'done' : a.status === 'open' ? 'due' : 'upcoming'}`}>{a.status === 'open' ? 'Waiting for client' : a.status}</span>
+              <span className={`pill ${a.status === 'decided' ? 'done' : a.status === 'open' ? 'due' : 'upcoming'}`}>{a.status === 'open' ? 'Waiting for client' : a.status === 'decided' ? 'Approved' : 'Cancelled'}</span>
             </div>
-            <div className="small muted">{a.due_date ? `Decide by ${shortDate(a.due_date)} · ` : ''}Created {longDate(a.created_at)}</div>
-            <div className="thumbs" style={{ flexDirection: 'column', gap: 4 }}>
-              {mine.map((o) => (
-                <div key={o.id} className="row small" style={{ fontWeight: o.id === a.chosen_option_id ? 700 : 400 }}>
-                  {o.id === a.chosen_option_id ? '✔' : '•'} {[o.name, o.detail, delta(o.cost_delta)].filter(Boolean).join(' — ')}
-                </div>
-              ))}
-            </div>
-            {chosen && <div className="success">Chose "{chosen.name}" — {a.decided_by_name || 'client'}, {new Date(a.decided_at).toLocaleString('en-GB', { timeZone: IST })} IST</div>}
+            <div className="small muted">{categoryLabel(a.category)}{a.due_date ? ` · approve by ${shortDate(a.due_date)}` : ''} · created {longDate(a.created_at)}</div>
+            <VariationCompare a={a} options={mine} chosenId={a.chosen_option_id} />
+            {chosen && (
+              <div className="success">
+                Approved "{chosen.name}" ({delta(chosen.cost_delta)}) — {a.decided_by_name || 'client'}, {new Date(a.decided_at).toLocaleString('en-GB', { timeZone: IST })} IST
+                {a.client_agreement && <div className="small" style={{ marginTop: 4 }}>✔ Client ticked: “{a.client_agreement}”</div>}
+              </div>
+            )}
             <div className="toolbar">
               {a.status === 'open' && <button className="btn ghost small" disabled={busy} onClick={() => setStatus(a, 'cancelled')}>Cancel request</button>}
-              {a.status !== 'open' && <button className="btn ghost small" disabled={busy} onClick={() => { if (window.confirm(a.status === 'decided' ? 'Reopen so the client can choose again? Its variation bill will be cancelled if it is not paid yet.' : 'Reopen so the client can choose again?')) setStatus(a, 'open'); }}>Reopen</button>}
+              {a.status !== 'open' && <button className="btn ghost small" disabled={busy} onClick={() => { if (window.confirm(a.status === 'decided' ? 'Reopen so the client approves again? Its invoice will be cancelled if it is not paid yet.' : 'Reopen so the client can approve it?')) setStatus(a, 'open'); }}>Reopen</button>}
               <button className="btn danger small" disabled={busy} onClick={() => remove(a)}>Delete</button>
             </div>
           </div>
