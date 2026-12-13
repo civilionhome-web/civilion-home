@@ -384,3 +384,6 @@ h1, h2, h3 { font-family: var(--display); margin: 0; }
 .var-agree { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 12px; border: 1.5px solid var(--amber); background: var(--amber-tint); font-size: 13.5px; line-height: 1.45; cursor: pointer; }
 .var-agree input { width: 22px; height: 22px; flex: none; margin-top: 1px; accent-color: var(--maroon); }
 .var-summary { padding: 10px 12px; border-radius: 12px; background: var(--bg); font-size: 13.5px; line-height: 1.5; }
+
+/* Stage dates waiting for the super admin */
+.stage-pending { margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: #fff6e5; border: 1px solid #f0d49a; font-size: 12px; line-height: 1.4; white-space: normal; max-width: 200px; }
