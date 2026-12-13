@@ -127,7 +127,7 @@ export default function Notifications() {
           <div className="between" style={{ gap: 12, borderTop: '1px solid var(--line, #e7e2dc)', paddingTop: 10 }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 600, fontSize: 15 }}>Email notifications</div>
-              <div className="small muted">{email ? 'On — bills, decisions, updates, documents and messages are emailed to you.' : 'Off — nothing is emailed to you.'}</div>
+              <div className="small muted">{email ? 'On — bills, variations, updates, documents and messages are emailed to you.' : 'Off — nothing is emailed to you.'}</div>
             </div>
             <button className={`switch${email ? ' on' : ''}`} role="switch" aria-checked={email} aria-label="Email notifications" disabled={busy} onClick={toggleEmail}><span /></button>
           </div>
@@ -135,7 +135,7 @@ export default function Notifications() {
         </div>
 
         {!rows && <Spinner full={false} />}
-        {rows && rows.length === 0 && <div className="card empty">No notifications yet. You’ll see new bills, decisions, site logs and messages here.</div>}
+        {rows && rows.length === 0 && <div className="card empty">No notifications yet. You’ll see new bills, variations, site logs and messages here.</div>}
         {rows && rows.length > 0 && (
           <div className="card flush">
             {rows.map((n) => {
