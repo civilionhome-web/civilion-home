@@ -123,7 +123,7 @@ export default function Home() {
           <Link to="/approvals" className="card warn tile-link" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <div className="count-badge">{todo}</div>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 600, fontSize: 15 }}>{todo === 1 ? 'A decision is waiting for you' : 'Decisions waiting for you'}</div>
+              <div style={{ fontWeight: 600, fontSize: 15 }}>{todo === 1 ? 'A variation needs your approval' : 'Variations need your approval'}</div>
               <div style={{ fontSize: 13, color: 'var(--amber-ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{todoText}</div>
             </div>
             <Icon name="chevron" size={18} stroke={2.4} style={{ color: 'var(--amber)' }} />
