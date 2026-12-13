@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { COMPANY } from '../../company';
 import { supabase, must, CLIENT_LOGIN } from '../../lib/supabase';
+import { useAuth } from '../../lib/auth';
 import { uploadFile, removeFile, openFile } from '../../lib/files';
 import { inr, delta, shortDate, longDate, digitsOnly, timeIn, IST } from '../../lib/format';
 import { Photo, Spinner, ErrorBox, Icon } from '../../components/ui';
@@ -148,6 +149,7 @@ export function ClientsSection({ project, say }) {
 
 // ---------------------------------------------------------------- Stages
 export function StagesSection({ project, reloadProject, say }) {
+  const { isSuper } = useAuth();
   const [rows, reload, error, setError] = useRows('stages', project.id, 'position', true);
   const [busy, run] = useAction(setError);
   const [newName, setNewName] = useState('');
@@ -168,8 +170,19 @@ export function StagesSection({ project, reloadProject, say }) {
     const end = field === 'end_date' ? v : s.end_date;
     if (start && end && end < start) { keep(); setError(new Error(`"${s.name}": end date is before the start date.`)); return; }
     const ok = await run(() => must(supabase.from('stages').update({ [field]: v }).eq('id', s.id)));
-    if (ok) { say('Date saved'); reload(); }
+    if (ok) {
+      // Once a date is set, only the super admin changes it; others send a request
+      if (!isSuper && s[field]) say('Sent to the super admin for approval. The old date stays until it is approved.');
+      else say('Date saved');
+      reload();
+    }
   }
+  async function decideDates(s, approve) {
+    if (await run(async () => { const { error: e } = await supabase.rpc('decide_stage_dates', { p_stage: s.id, p_approve: approve }); if (e) throw e; })) {
+      say(approve ? `"${s.name}": new dates approved` : `"${s.name}": date change rejected`); reload(); reloadProject();
+    }
+  }
+  const fmtD = (d) => (d ? shortDate(d) : '—');
 
   // Several stages can be in progress at once. The project's overall % and
   // "current work" line are recalculated by the database from these.
@@ -211,6 +224,11 @@ export function StagesSection({ project, reloadProject, say }) {
   const noDates = rows.filter((s) => !s.start_date || !s.end_date).length;
   return (
     <>
+      {rows.some((s) => s.date_change_pending) && (
+        <div className="card small" style={{ background: '#fff6e5', borderColor: '#f0d49a' }}>
+          <b>{rows.filter((s) => s.date_change_pending).length} stage date change(s) waiting for the super admin.</b> {isSuper ? 'Approve or reject each one below.' : 'The old dates stay until the super admin approves.'}
+        </div>
+      )}
       {noDates > 0 && <div className="card small" style={{ background: '#fff6e5', borderColor: '#f0d49a' }}>{noDates} of {rows.length} stages still need a start or end date (shown in yellow). Clients see “Dates to be confirmed” for these.</div>}
       {(() => {
         const cur = rows.filter((s) => s.status === 'current');
@@ -222,6 +240,7 @@ export function StagesSection({ project, reloadProject, say }) {
           </div>
         );
       })()}
+      <div className="small muted">Once a stage has dates, changing them needs the super admin’s approval{isSuper ? ' (your own changes apply at once)' : ''}. </div>
       <div className="small muted">Several stages can be in progress at the same time: press <b>Start</b> on each, keep its <b>%</b> up to date, and press <b>Done</b> when finished. Dates are shown to the client on the Progress screen; the note is for extra detail ("curing till 20 Nov").</div>
       <div className="table-wrap">
         <table className="table">
@@ -231,9 +250,17 @@ export function StagesSection({ project, reloadProject, say }) {
               <tr key={s.id}>
                 <td>{i + 1}</td>
                 <td><input className="input" style={{ height: 38, fontSize: 14, minWidth: 180 }} defaultValue={s.name} aria-label="Stage name" onBlur={(e) => e.target.value !== s.name && save(s.id, { name: e.target.value })} /></td>
-                <td><input className="input" type="date" style={{ height: 38, fontSize: 13, width: 138, ...(s.start_date ? {} : MISSING) }} defaultValue={s.start_date || ''} aria-label="Start date"
-                  onBlur={(e) => saveDate(s, 'start_date', e.target.value, e.target)} /></td>
-                <td><input className="input" type="date" style={{ height: 38, fontSize: 13, width: 138, ...(s.end_date ? {} : MISSING) }} defaultValue={s.end_date || ''} aria-label="End date" min={s.start_date || undefined}
+                <td><input key={`s-${s.id}-${s.start_date}-${s.pending_at}`} className="input" type="date" style={{ height: 38, fontSize: 13, width: 138, ...(s.start_date ? {} : MISSING) }} defaultValue={s.start_date || ''} aria-label="Start date"
+                  onBlur={(e) => saveDate(s, 'start_date', e.target.value, e.target)} />
+                  {s.date_change_pending && (
+                    <div className="stage-pending">
+                      Requested: {fmtD(s.pending_start)} – {fmtD(s.pending_end)}<br />by {s.pending_by_name || 'staff'}
+                      {isSuper
+                        ? <div style={{ marginTop: 4 }}><button className="btn small" disabled={busy} onClick={() => decideDates(s, true)}>Approve</button>{' '}<button className="btn ghost small" disabled={busy} onClick={() => decideDates(s, false)}>Reject</button></div>
+                        : <div>Waiting for super admin</div>}
+                    </div>
+                  )}</td>
+                <td><input key={`e-${s.id}-${s.end_date}-${s.pending_at}`} className="input" type="date" style={{ height: 38, fontSize: 13, width: 138, ...(s.end_date ? {} : MISSING) }} defaultValue={s.end_date || ''} aria-label="End date" min={s.start_date || undefined}
                   onBlur={(e) => saveDate(s, 'end_date', e.target.value, e.target)} /></td>
                 <td><input className="input" style={{ height: 38, fontSize: 14, minWidth: 160 }} defaultValue={s.note} aria-label="Note" onBlur={(e) => e.target.value !== s.note && save(s.id, { note: e.target.value })} /></td>
                 <td style={{ whiteSpace: 'nowrap' }}>
