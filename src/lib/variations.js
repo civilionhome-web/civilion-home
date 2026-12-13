@@ -33,3 +33,26 @@ export async function loadAllVariations() {
   }
   return out;
 }
+
+// Why a variation happens (approvals.category)
+export const VARIATION_CATEGORIES = [
+  ['client_change', 'Client’s change', 'Your change'],
+  ['price_increase', 'Price increase (material / labour)', 'Price increase'],
+  ['site_condition', 'Site condition (unexpected)', 'Site condition'],
+  ['design_change', 'Design change', 'Design change'],
+  ['authority', 'Authority requirement', 'Authority requirement'],
+  ['other', 'Other', 'Other'],
+];
+export const categoryLabel = (c, forClient = false) => {
+  const r = VARIATION_CATEGORIES.find((x) => x[0] === c) || VARIATION_CATEGORIES[5];
+  return forClient ? r[2] : r[1];
+};
+
+// Rate maths: when quantity and both rates are known, difference = quantity × (new rate − original rate)
+export function hasRates(a, o) {
+  return a?.quantity != null && a?.original_rate != null && o?.new_rate != null && o?.new_rate !== '';
+}
+export function rateDelta(a, o) {
+  return Math.round(Number(a.quantity) * (Number(o.new_rate) - Number(a.original_rate)) * 100) / 100;
+}
+export const qtyText = (q) => Number(q).toLocaleString('en-IN', { maximumFractionDigits: 3 });
