@@ -9,10 +9,10 @@ import HindranceSection from './HindranceSection';
 import DailyLogSection from './DailyLogSection';
 import { inr } from '../../lib/format';
 import { loadVariations } from '../../lib/variations';
-import { ClientsSection, StagesSection, UpdatesSection, CameraSection, BillsSection, DecisionsSection } from './sections';
+import { ClientsSection, StagesSection, UpdatesSection, CameraSection, BillsSection, VariationsSection } from './sections';
 import DocumentsSection from './DocumentsSection';
 
-const TABS = ['Overview', 'Clients', 'Daily log', 'Stages', 'Hindrances', 'Updates', 'Cameras & site log', 'Bills', 'Documents', 'Decisions', 'Chat'];
+const TABS = ['Overview', 'Clients', 'Daily log', 'Stages', 'Hindrances', 'Updates', 'Cameras & site log', 'Bills', 'Documents', 'Variations', 'Chat'];
 
 export default function ProjectAdmin() {
   const { id } = useParams();
@@ -64,7 +64,7 @@ export default function ProjectAdmin() {
       {tab === 'Cameras & site log' && <CameraSection {...props} />}
       {tab === 'Bills' && <BillsSection {...props} />}
       {tab === 'Documents' && <DocumentsSection {...props} />}
-      {tab === 'Decisions' && <DecisionsSection {...props} />}
+      {tab === 'Variations' && <VariationsSection {...props} />}
       {tab === 'Chat' && (
         <div className="chat-wrap">
           <ChatView projectId={project.id} staffView placeholder="Reply to the client" />
