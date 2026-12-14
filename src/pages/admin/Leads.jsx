@@ -8,7 +8,7 @@ import { todayStr } from '../../lib/schedule';
 import { Spinner, ErrorBox, Sheet, useToast } from '../../components/ui';
 
 // ---------- Choices ----------
-// Stages come from the lead_stages table (migration 35): admins can add their own.
+// Stages come from the lead_stages table (migration 35): staff can add their own (migration 44).
 // Each stage has a kind: open (still being worked), won or lost.
 const SOURCES = [
   ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['influencer', 'Influencer'], ['referral', 'Referral'],
@@ -195,7 +195,7 @@ export default function Leads() {
       <div className="between">
         <h1>Leads</h1>
         <div className="row" style={{ gap: 8 }}>
-          {isAdmin && <button className="btn ghost" onClick={() => setManaging(true)}>Stages</button>}
+          <button className="btn ghost" onClick={() => setManaging(true)}>Stages</button>
           <button className="btn" onClick={() => { setF({ ...EMPTY, stage: st.firstOpen || '' }); setAdding(true); }}>+ Add lead</button>
         </div>
       </div>
