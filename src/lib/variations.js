@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { COMPANY } from '../company';
 
 // Approved variations of a project: decided decisions whose chosen option has a cost.
 // Returns { total, extra, saving, items: [{ id, title, reference, name, amount, decided_at }] }
@@ -55,4 +56,4 @@ export function hasRates(a, o) {
 export function rateDelta(a, o) {
   return Math.round(Number(a.quantity) * (Number(o.new_rate) - Number(a.original_rate)) * 100) / 100;
 }
-export const qtyText = (q) => Number(q).toLocaleString('en-IN', { maximumFractionDigits: 3 });
+export const qtyText = (q) => Number(q).toLocaleString(COMPANY.locale, { maximumFractionDigits: 3 });
