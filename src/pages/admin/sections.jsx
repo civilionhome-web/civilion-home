@@ -3,7 +3,7 @@ import { COMPANY } from '../../company';
 import { supabase, must, CLIENT_LOGIN } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
 import { uploadFile, removeFile, openFile } from '../../lib/files';
-import { inr, delta, shortDate, longDate, digitsOnly, timeIn, IST } from '../../lib/format';
+import { inr, delta, money0, shortDate, longDate, digitsOnly, timeIn, IST, TZ_LABEL } from '../../lib/format';
 import { Photo, Spinner, ErrorBox, Icon } from '../../components/ui';
 import VideoPlayer from '../../components/VideoPlayer';
 import VariationCompare from '../../components/VariationCompare';
@@ -492,7 +492,7 @@ export function CameraSection({ project, say }) {
       <div className="small muted">Short notes the client sees under the camera, e.g. "Cement delivery, 220 bags". Shows the last 36 hours.</div>
       <form className="toolbar" onSubmit={addEvent}>
         <input className="input" style={{ maxWidth: 420 }} required placeholder="Engineer site visit" value={ev.text} onChange={(e) => setEv({ ...ev, text: e.target.value })} aria-label="What happened" />
-        <input className="input" style={{ width: 130 }} type="time" value={ev.time} onChange={(e) => setEv({ ...ev, time: e.target.value })} aria-label="Time (IST), blank for now" />
+        <input className="input" style={{ width: 130 }} type="time" value={ev.time} onChange={(e) => setEv({ ...ev, time: e.target.value })} aria-label={`Time (${TZ_LABEL}), blank for now`} />
         <button className="btn" disabled={busy}>Add</button>
       </form>
       <div className="card flush">
@@ -737,7 +737,7 @@ export function VariationsSection({ project, say }) {
         </div>
 
         <label className="field"><span>Explanation for the client</span>
-          <textarea className="textarea" rows={3} placeholder={f.category === 'price_increase' ? 'Steel prices have gone up by ₹8/kg since the contract was signed (supplier letter attached in Documents).' : 'Samples were shown on the 7 Nov video call.'}
+          <textarea className="textarea" rows={3} placeholder={f.category === 'price_increase' ? `Steel prices have gone up by ${COMPANY.symbol}8/kg since the contract was signed (supplier letter attached in Documents).` : 'Samples were shown on the 7 Nov video call.'}
             value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
         </label>
 
@@ -757,7 +757,7 @@ export function VariationsSection({ project, say }) {
                 <label className="field"><span>Photo (optional)</span><input type="file" accept="image/*" onChange={(e) => setOpt(i, 'file', e.target.files?.[0] || null)} /></label>
               </div>
               {usesRates && o.new_rate !== '' && (
-                <div className="small">Rate difference {delta(Number(o.new_rate) - head.original_rate).replace('No extra cost', '₹0')} per {unit} × {qtyText(head.quantity)} {unit} = <b>{delta(d)}</b> · new cost {inr(head.quantity * Number(o.new_rate))}</div>
+                <div className="small">Rate difference {delta(Number(o.new_rate) - head.original_rate).replace('No extra cost', money0())} per {unit} × {qtyText(head.quantity)} {unit} = <b>{delta(d)}</b> · new cost {inr(head.quantity * Number(o.new_rate))}</div>
               )}
               {!usesRates && o.cost_delta !== '' && <div className="small">Cost difference: <b>{delta(d)}</b></div>}
             </div>
@@ -784,7 +784,7 @@ export function VariationsSection({ project, say }) {
             <VariationCompare a={a} options={mine} chosenId={a.chosen_option_id} />
             {chosen && (
               <div className="success">
-                Approved "{chosen.name}" ({delta(chosen.cost_delta)}) — {a.decided_by_name || 'client'}, {new Date(a.decided_at).toLocaleString('en-GB', { timeZone: IST })} IST
+                Approved "{chosen.name}" ({delta(chosen.cost_delta)}) — {a.decided_by_name || 'client'}, {new Date(a.decided_at).toLocaleString('en-GB', { timeZone: IST })} {TZ_LABEL}
                 {a.client_agreement && <div className="small" style={{ marginTop: 4 }}>✔ Client ticked: “{a.client_agreement}”</div>}
               </div>
             )}

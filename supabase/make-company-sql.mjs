@@ -20,6 +20,7 @@ const COMPANIES = {
     tz: 'Asia/Dubai',
     utcOffsetMin: 240,                     // UTC+4, no daylight saving
     projectRef: 'cftufactfvocbxxqatbl',    // Dubai Supabase project (Mumbai), for its notify Edge Function
+    keepUtc: ['lead-evening-summary'],     // already set to 5 pm Dubai (13:00 UTC) in Kerala's migration 39
     team: 'CiviLion team',
     app: 'CiviLion Home',
     // AED 1,234,567 (western grouping)
@@ -40,16 +41,26 @@ export function convert(sql, c) {
   // notifications must go to this company's own Edge Function, never Kerala's
   out = out.replaceAll(`https://${KERALA_REF}.supabase.co`, `https://${c.projectRef}.supabase.co`);
 
-  // cron: same local time -> new UTC time
+  // cron: same local time -> new UTC time (jobs in c.keepUtc were already timed for this company)
   const shift = KERALA_OFFSET - c.utcOffsetMin;           // minutes to add to the UTC time
-  out = out.replace(/(cron\.schedule\(\s*'[^']+'\s*,\s*')(\d+) (\d+) (\S+) (\S+) (\S+)(')/g,
-    (_, pre, m, h, dom, mon, dow, post) => {
-      let t = +h * 60 + +m + shift, day = 0;
-      if (t >= 1440) { t -= 1440; day = 1; } else if (t < 0) { t += 1440; day = -1; }
-      if (day && (dom !== '*' || mon !== '*')) throw new Error(`cron day-of-month job crosses midnight: ${m} ${h} ${dom}`);
+  out = out.replace(/(cron\.schedule\(\s*'([^']+)'\s*,\s*')(\d+) ([\d,]+) (\S+) (\S+) (\S+)(')/g,
+    (all, pre, job, m, hs, dom, mon, dow, post) => {
+      if ((c.keepUtc || []).includes(job)) return all;
+      const times = hs.split(',').map((h) => {
+        let t = +h * 60 + +m + shift, day = 0;
+        if (t >= 1440) { t -= 1440; day = 1; } else if (t < 0) { t += 1440; day = -1; }
+        return { t, day };
+      });
+      const mins = new Set(times.map((x) => x.t % 60)), days = new Set(times.map((x) => x.day));
+      if (mins.size > 1 || days.size > 1) throw new Error(`cron job ${job}: hours ${hs} can't be shifted as one schedule`);
+      const day = times[0].day;
+      if (day && (dom !== '*' || mon !== '*')) throw new Error(`cron day-of-month job crosses midnight: ${m} ${hs} ${dom}`);
       const ndow = !day || dow === '*' ? dow : dow.split(',').map((d) => (+d + day + 7) % 7).join(',');
-      return `${pre}${t % 60} ${Math.floor(t / 60)} ${dom} ${mon} ${ndow}${post}`;
+      return `${pre}${times[0].t % 60} ${times.map((x) => Math.floor(x.t / 60)).join(',')} ${dom} ${mon} ${ndow}${post}`;
     });
+  // every schedule must have been understood above
+  const odd = out.match(/cron\.schedule\(\s*'[^']+'\s*,\s*'(?!\d+ [\d,]+ \S+ \S+ \S+')[^']*'/g);
+  if (odd) throw new Error(`cron schedule not converted: ${odd.join('; ')}`);
   out = out.replace(/(-- \d{1,2}:\d\d [ap]m) IST = \d\d:\d\d UTC/g, (_, t) => `${t} ${c.tz === 'Asia/Dubai' ? 'UAE' : c.tz}`);
   out = out.replace(/-- (Sat |Sun )?(\d{1,2}:\d\d [ap]m) IST/g, (_, d = '', t) => `-- ${d}${t} ${c.tz === 'Asia/Dubai' ? 'UAE' : c.tz}`);
 
