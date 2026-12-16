@@ -25,6 +25,7 @@ import StaffAlerts from './pages/admin/StaffAlerts';
 import DprPage from './pages/admin/DprPage';
 import WeeklyPlanner from './pages/admin/WeeklyPlanner';
 import Leads, { LeadDetail } from './pages/admin/Leads';
+import PettyCash from './pages/admin/PettyCash';
 
 // Loading screen; if it takes too long (bad network, or the app open in many tabs),
 // offer a reload instead of leaving a blank page.
@@ -78,6 +79,7 @@ function App() {
             <Route path="weekly" element={<WeeklyPlanner />} />
             <Route path="leads" element={<Leads />} />
             <Route path="leads/:id" element={<LeadDetail />} />
+            <Route path="petty-cash" element={<PettyCash />} />
           </Route>
           <Route element={<RequireAuth><ClientLayout /></RequireAuth>}>
             <Route path="/" element={<Home />} />
