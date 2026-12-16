@@ -157,6 +157,19 @@ export default function DayPlanner() {
         </div>
       )}
 
+      {leaves.some((l) => l.status !== 'rejected') && (
+        <div className="card site-off-list">
+          <div className="card-title">Sites off · {leaves.filter((l) => l.status === 'approved').length}{pendingLeaves ? ` (+${pendingLeaves} requested)` : ''}</div>
+          {leaves.filter((l) => l.status !== 'rejected').map((l) => (
+            <a key={l.id} href={`#site-${l.project_id}`} className="site-off-row">
+              <b>{siteName(l.project_id)}</b>
+              <span>{l.reason}</span>
+              <span className={`pill ${l.status === 'approved' ? '' : 'due'}`}>{l.status === 'approved' ? 'Approved' : 'Requested'}</span>
+            </a>
+          ))}
+        </div>
+      )}
+
       {missing.length > 0 && (
         <div className="card pay-warn" style={{ alignItems: 'flex-start' }}>
           <Icon name="alert" />
@@ -199,7 +212,9 @@ export default function DayPlanner() {
             <section key={p.id} id={`site-${p.id}`} className={`card plan-site${off ? ' site-off' : ''}${waitsForSuper(p) ? ' needs-super' : ''}`}>
               <div className="between">
                 <div><div className="card-title">{p.name}</div><div className="small muted">{p.location || ''}{p.pm_id ? ` · PM: ${names[p.pm_id] || '—'}` : ''}</div></div>
-                {off ? <span className="pill">Site off</span> : !list.length && !leave && <span className="pill upcoming">{past ? 'No plan' : 'Not planned'}</span>}
+                {off ? <span className="pill site-off-pill" title={leave?.reason || ''}>Site off{leave?.reason ? ` · ${leave.reason}` : ''}</span>
+                  : leave?.status === 'pending' ? <span className="pill due site-off-pill" title={leave.reason || ''}>Site off requested{leave.reason ? ` · ${leave.reason}` : ''}</span>
+                  : !list.length && !leave && <span className="pill upcoming">{past ? 'No plan' : 'Not planned'}</span>}
               </div>
               <SiteLeave project={p} date={date} past={past} approved={!!approval} leave={leave} isAdmin={here} isSuper={isSuper} userId={user?.id}
                 author={leave ? names[leave.created_by] : null} say={say} onChanged={load} />
