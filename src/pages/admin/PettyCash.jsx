@@ -75,19 +75,20 @@ export default function PettyCash() {
     const m = new Map();
     (rows || []).forEach((r) => {
       const k = r.staff_id || r.staff_name;
-      const b = m.get(k) || { id: r.staff_id, name: r.staff_name, given: 0, returned: 0, verified: 0, pending: 0, pendingN: 0, rejectedN: 0 };
+      const b = m.get(k) || { id: r.staff_id, name: r.staff_name, opening: 0, given: 0, returned: 0, verified: 0, pending: 0, pendingN: 0, rejectedN: 0 };
       const a = Number(r.amount);
-      if (r.kind === 'given') b.given += a;
+      if (r.kind === 'opening') b.opening += a;
+      else if (r.kind === 'given') b.given += a;
       else if (r.kind === 'returned') b.returned += a;
       else if (r.status === 'verified') b.verified += a;
       else if (r.status === 'pending') { b.pending += a; b.pendingN += 1; }
       else b.rejectedN += 1;
       m.set(k, b);
     });
-    return [...m.values()].map((b) => ({ ...b, inHand: b.given - b.returned - b.verified - b.pending }))
+    return [...m.values()].map((b) => ({ ...b, inHand: b.opening + b.given - b.returned - b.verified - b.pending }))
       .sort((x, y) => (x.name || '').localeCompare(y.name || ''));
   }, [rows]);
-  const myBal = balances.find((b) => b.id === user.id) || { given: 0, returned: 0, verified: 0, pending: 0, pendingN: 0, rejectedN: 0, inHand: 0 };
+  const myBal = balances.find((b) => b.id === user.id) || { opening: 0, given: 0, returned: 0, verified: 0, pending: 0, pendingN: 0, rejectedN: 0, inHand: 0 };
 
   if (!COMPANY.features?.pettyCash) return <Navigate to="/admin" replace />;
   if (!rows && !error) return <Spinner />;
@@ -115,12 +116,13 @@ export default function PettyCash() {
   async function saveCash(e) {
     e.preventDefault();
     setCash({ ...cash, busy: true }); setError(null);
-    const body = { kind: cash.kind, staff_id: cash.staff_id, amount: Number(cash.amount), entry_date: cash.entry_date || today, description: cash.description.trim() };
+    const amt = Number(cash.amount) * (cash.kind === 'opening' && cash.owes ? -1 : 1);   // opening: negative = office owes the staff member
+    const body = { kind: cash.kind, staff_id: cash.staff_id, amount: amt, entry_date: cash.entry_date || today, description: cash.description.trim() };
     const { error: err } = cash.id
       ? await supabase.from('petty_cash').update({ amount: body.amount, entry_date: body.entry_date, description: body.description }).eq('id', cash.id)
       : await supabase.from('petty_cash').insert(body);
     if (err) { setError(err); setCash({ ...cash, busy: false }); return; }
-    setCash(null); say(cash.kind === 'given' ? 'Cash given recorded' : 'Cash returned recorded'); load();
+    setCash(null); say(cash.kind === 'opening' ? 'Opening balance saved' : cash.kind === 'given' ? 'Cash given recorded' : 'Cash returned recorded'); load();
   }
 
   async function verify(r) {
@@ -141,7 +143,7 @@ export default function PettyCash() {
     if (err) setError(err); else { say('Back to “to verify”'); load(); }
   }
   async function remove(r) {
-    if (!window.confirm(r.kind === 'expense' ? 'Delete this expense?' : `Delete this cash ${r.kind} entry?`)) return;
+    if (!window.confirm(r.kind === 'expense' ? 'Delete this expense?' : r.kind === 'opening' ? 'Delete this opening balance?' : `Delete this cash ${r.kind} entry?`)) return;
     const { error: err } = await supabase.from('petty_cash').delete().eq('id', r.id);
     if (err) setError(err); else { say('Deleted'); load(); }
   }
@@ -169,7 +171,7 @@ export default function PettyCash() {
           )}
           {r.kind !== 'expense' && isAccountant && (
             <>
-              <button className="btn small ghost" onClick={() => setCash({ id: r.id, kind: r.kind, staff_id: r.staff_id, amount: String(r.amount), entry_date: r.entry_date, description: r.description })}>Edit</button>
+              <button className="btn small ghost" onClick={() => setCash({ id: r.id, kind: r.kind, staff_id: r.staff_id, amount: String(Math.abs(Number(r.amount))), owes: Number(r.amount) < 0, entry_date: r.entry_date, description: r.description })}>Edit</button>
               <button className="btn small ghost" onClick={() => remove(r)}>Delete</button>
             </>
           )}
@@ -177,6 +179,7 @@ export default function PettyCash() {
       )} />
   );
 
+  const hasOpening = new Set((rows || []).filter((r) => r.kind === 'opening').map((r) => r.staff_id));
   const allShown = (rows || []).filter((r) => !who || (r.staff_id || r.staff_name) === who);
 
   return (
@@ -184,7 +187,7 @@ export default function PettyCash() {
       <div className="between">
         <h1>Petty cash</h1>
         <div className="row" style={{ gap: 8 }}>
-          {isAccountant && <button className="btn ghost" onClick={() => setCash({ kind: 'given', staff_id: '', amount: '', entry_date: today, description: '' })}>Give cash</button>}
+          {isAccountant && <button className="btn ghost" onClick={() => setCash({ kind: 'given', staff_id: '', amount: '', entry_date: today, description: '' })}>Cash entry</button>}
           <button className="btn" onClick={() => setExp({ ...EMPTY_EXP, entry_date: today })}>+ Add expense</button>
         </div>
       </div>
@@ -205,6 +208,7 @@ export default function PettyCash() {
           <div className="card">
             <div className="between"><span className="muted">Cash in hand</span><b style={{ fontSize: 22, color: myBal.inHand < 0 ? 'var(--red, #b42318)' : undefined }}>{money(myBal.inHand)}</b></div>
             <div className="small muted" style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+              {myBal.opening !== 0 && <span>Opening {money(myBal.opening)}</span>}
               <span>Given {money(myBal.given)}</span>
               <span>Spent {money(myBal.verified + myBal.pending)}</span>
               {myBal.returned > 0 && <span>Returned {money(myBal.returned)}</span>}
@@ -230,11 +234,12 @@ export default function PettyCash() {
       {current === 'balances' && (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Staff</th><th>Given</th><th>Returned</th><th>Spent</th><th>In hand</th><th>To verify</th></tr></thead>
+            <thead><tr><th>Staff</th><th>Opening</th><th>Given</th><th>Returned</th><th>Spent</th><th>In hand</th><th>To verify</th></tr></thead>
             <tbody>
               {balances.map((b) => (
                 <tr key={b.id || b.name} style={{ cursor: 'pointer' }} onClick={() => { setWho(b.id || b.name); pick('all'); }}>
                   <td><b>{b.name || 'Staff'}</b></td>
+                  <td>{b.opening ? money(b.opening) : '—'}</td>
                   <td>{money(b.given)}</td>
                   <td>{money(b.returned)}</td>
                   <td>{money(b.verified + b.pending)}</td>
@@ -242,7 +247,7 @@ export default function PettyCash() {
                   <td>{b.pendingN ? `${b.pendingN} · ${money(b.pending)}` : '—'}</td>
                 </tr>
               ))}
-              {balances.length === 0 && <tr><td colSpan={6} className="muted">No petty cash yet.</td></tr>}
+              {balances.length === 0 && <tr><td colSpan={7} className="muted">No petty cash yet.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -303,10 +308,11 @@ export default function PettyCash() {
       )}
 
       {cash && (
-        <Sheet title={cash.id ? 'Edit cash entry' : 'Cash given or returned'} onClose={() => setCash(null)}>
+        <Sheet title={cash.id ? (cash.kind === 'opening' ? 'Edit opening balance' : 'Edit cash entry') : 'Petty cash entry'} onClose={() => setCash(null)}>
           <form onSubmit={saveCash} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {!cash.id && (
-              <div className="row" style={{ gap: 8 }}>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className={`chip ${cash.kind === 'opening' ? 'on' : ''}`} onClick={() => setCash({ ...cash, kind: 'opening' })}>Opening balance</button>
                 <button type="button" className={`chip ${cash.kind === 'given' ? 'on' : ''}`} onClick={() => setCash({ ...cash, kind: 'given' })}>Cash given to staff</button>
                 <button type="button" className={`chip ${cash.kind === 'returned' ? 'on' : ''}`} onClick={() => setCash({ ...cash, kind: 'returned' })}>Cash returned to office</button>
               </div>
@@ -315,8 +321,20 @@ export default function PettyCash() {
               <label className="field"><span>Staff member</span>
                 <select className="select" required value={cash.staff_id} onChange={(e) => setCash({ ...cash, staff_id: e.target.value })}>
                   <option value="" disabled>Choose…</option>
-                  {staff.map((p) => <option key={p.id} value={p.id}>{p.full_name || p.email}</option>)}
+                  {staff.map((p) => {
+                    const has = cash.kind === 'opening' && hasOpening.has(p.id);
+                    return <option key={p.id} value={p.id} disabled={has}>{(p.full_name || p.email) + (has ? ' (already has one)' : '')}</option>;
+                  })}
                 </select></label>
+            )}
+            {cash.kind === 'opening' && (
+              <>
+                <div className="small muted">The petty cash this person already holds today, before using the app. Recorded once per person; you can edit it later.</div>
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" className={`chip ${!cash.owes ? 'on' : ''}`} onClick={() => setCash({ ...cash, owes: false })}>Staff holds cash</button>
+                  <button type="button" className={`chip ${cash.owes ? 'on' : ''}`} onClick={() => setCash({ ...cash, owes: true })}>Office owes staff</button>
+                </div>
+              </>
             )}
             <div className="row" style={{ gap: 10 }}>
               <label className="field" style={{ flex: 1 }}><span>Amount ({COMPANY.currency})</span>
@@ -325,7 +343,7 @@ export default function PettyCash() {
                 <input className="input" type="date" max={today} required value={cash.entry_date} onChange={(e) => setCash({ ...cash, entry_date: e.target.value })} /></label>
             </div>
             <label className="field"><span>Note</span>
-              <input className="input" placeholder="For Villa JBR site this week" value={cash.description} onChange={(e) => setCash({ ...cash, description: e.target.value })} /></label>
+              <input className="input" placeholder={cash.kind === 'opening' ? 'Cash counted on 17 Dec' : 'For Villa JBR site this week'} value={cash.description} onChange={(e) => setCash({ ...cash, description: e.target.value })} /></label>
             <ErrorBox error={error} />
             <button className="btn" disabled={cash.busy}>{cash.busy ? 'Saving…' : 'Save'}</button>
           </form>
@@ -344,8 +362,10 @@ function staffIsAccountant(r, staffList) {
 }
 
 function EntryRow({ r, me, showName, onBill, actions }) {
-  const [label, cls] = r.kind === 'expense' ? STATUS[r.status] : [r.kind === 'given' ? 'Cash given' : 'Cash returned', r.kind === 'given' ? 'current' : 'upcoming'];
-  const sign = r.kind === 'given' ? '+' : '−';
+  const KIND = { opening: ['Opening balance', 'current'], given: ['Cash given', 'current'], returned: ['Cash returned', 'upcoming'] };
+  const [label, cls] = r.kind === 'expense' ? STATUS[r.status] : KIND[r.kind];
+  const amt = Number(r.amount);
+  const sign = r.kind === 'given' || (r.kind === 'opening' && amt > 0) ? '+' : '−';
   return (
     <div className="list-row" style={{ alignItems: 'flex-start' }}>
       {r.kind === 'expense' && (
@@ -359,7 +379,7 @@ function EntryRow({ r, me, showName, onBill, actions }) {
       )}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
         <div className="between" style={{ gap: 8 }}>
-          <b>{sign}{money(r.amount)}</b>
+          <b>{sign}{money(Math.abs(amt))}</b>
           <span className={`pill ${cls}`}>{label}</span>
         </div>
         <div className="small">
@@ -367,6 +387,7 @@ function EntryRow({ r, me, showName, onBill, actions }) {
             r.kind === 'expense' ? catLabel(r.category) : null, r.kind === 'expense' ? (r.project?.name || 'Office / general') : null]
             .filter(Boolean).join(' · ')}
         </div>
+        {r.kind === 'opening' && amt < 0 && <div className="small">Office owes {r.staff_name || 'them'} this amount</div>}
         {r.description && <div className="small muted">{r.description}</div>}
         {r.kind === 'expense' && !r.bill_path && r.no_bill_reason && <div className="small"><b>No bill:</b> {r.no_bill_reason}</div>}
         {r.status === 'rejected' && r.accountant_note && <div className="small" style={{ color: '#9b1c1c' }}><b>Sent back:</b> {r.accountant_note}</div>}
