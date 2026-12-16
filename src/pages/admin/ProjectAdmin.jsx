@@ -17,7 +17,8 @@ const TABS = ['Overview', 'Clients', 'Daily log', 'Stages', 'Hindrances', 'Updat
 export default function ProjectAdmin() {
   const { id } = useParams();
   const [project, setProject] = useState(null);
-  const [tab, setTab] = useState(() => sessionStorage.getItem('civ_admin_tab') || 'Overview');
+  // ?tab=Chat (from a client-message alert) opens that tab
+  const [tab, setTab] = useState(() => { const t = new URLSearchParams(window.location.search).get('tab'); return (t && TABS.includes(t) ? t : null) || sessionStorage.getItem('civ_admin_tab') || 'Overview'; });
   const [error, setError] = useState(null);
   const [toast, say] = useToast();
   const [vo, setVo] = useState(null);
