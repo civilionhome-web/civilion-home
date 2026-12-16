@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import './styles.css';
@@ -26,10 +26,27 @@ import DprPage from './pages/admin/DprPage';
 import WeeklyPlanner from './pages/admin/WeeklyPlanner';
 import Leads, { LeadDetail } from './pages/admin/Leads';
 
+// Loading screen; if it takes too long (bad network, or the app open in many tabs),
+// offer a reload instead of leaving a blank page.
+function SlowLoading() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 12000); return () => clearTimeout(t); }, []);
+  if (!slow) return <Spinner />;
+  return (
+    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, textAlign: 'center' }}>
+      <div style={{ maxWidth: 340, display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center' }}>
+        <div style={{ fontWeight: 700, fontSize: 18 }}>Still loading…</div>
+        <div className="muted" style={{ fontSize: 14 }}>Check your internet connection. If the app is open in other tabs, close them.</div>
+        <button className="btn" onClick={() => window.location.reload()}>Reload</button>
+      </div>
+    </div>
+  );
+}
+
 function RequireAuth({ children, staff = false }) {
   const { session, loading, isStaff, profile } = useAuth();
   const loc = useLocation();
-  if (loading || (session && !profile)) return <Spinner />;
+  if (loading || (session && !profile)) return <SlowLoading />;
   if (!session) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
   if (staff && !isStaff) return <Navigate to="/" replace />;
   return children;
