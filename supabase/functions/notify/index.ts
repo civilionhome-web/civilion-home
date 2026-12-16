@@ -29,7 +29,7 @@ const json = (body: unknown, status = 200) =>
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
-function emailHtml(project: string, title: string, body: string, url: string) {
+function emailHtml(project: string, title: string, body: string, url: string, replyUrl = '') {
   return `<!doctype html><html><body style="margin:0;background:#f5f2ef;font-family:Arial,Helvetica,sans-serif">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f2ef;padding:24px 0"><tr><td align="center">
   <table width="520" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:12px;overflow:hidden">
@@ -37,7 +37,9 @@ function emailHtml(project: string, title: string, body: string, url: string) {
     <tr><td style="padding:24px">
       <div style="font-size:19px;font-weight:bold;color:#1f1a17;margin-bottom:8px">${esc(title)}</div>
       <div style="font-size:15px;line-height:1.5;color:#4a423c;white-space:pre-wrap">${esc(body)}</div>
-      <div style="margin-top:22px"><a href="${url}" style="background:#8a1c22;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold;display:inline-block">Open ${esc(FROM_NAME)}</a></div>
+      <div style="margin-top:22px"><a href="${url}" style="background:#8a1c22;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold;display:inline-block">Open ${esc(FROM_NAME)}</a>${replyUrl ? `
+        <a href="${replyUrl}" style="margin-left:8px;background:#ffffff;color:#8a1c22;border:2px solid #8a1c22;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:bold;display:inline-block">Reply in chat</a>` : ''}</div>${replyUrl ? `
+      <div style="margin-top:14px;font-size:13px;color:#8a817a">To reply, tap <b>Reply in chat</b>. Replies to this email do not reach the team's chat.</div>` : ''}
     </td></tr>
     <tr><td style="padding:14px 24px;color:#8a817a;font-size:12px;border-top:1px solid #eee">${esc(COMPANY_NAME)} · You can turn off these emails in the app under Notifications.</td></tr>
   </table></td></tr></table></body></html>`;
@@ -124,6 +126,8 @@ Deno.serve(async (req) => {
 
   const project = (n as any).projects?.name || 'Your home';
   const url = APP_URL + (n.link || '/');
+  // "Reply in chat" from the email: opens the app's chat with the reply started
+  const replyUrl = APP_URL + '/chat?draft=' + encodeURIComponent(`About "${n.title}": `);
   const result = { push: 0, pushFailed: 0, email: 0, emailFailed: 0, notes: [] as string[] };
 
   // ---------- phone push
@@ -143,8 +147,8 @@ Deno.serve(async (req) => {
         try {
           await mailer.sendMail({
             from: `${FROM_NAME} <${SMTP_USER}>`, to, subject: `${n.title} · ${project}`,
-            text: `${n.title}\n\n${n.body}\n\nOpen ${FROM_NAME}: ${url}`,
-            html: emailHtml(project, n.title, n.body, url),
+            text: `${n.title}\n\n${n.body}\n\nOpen ${FROM_NAME}: ${url}\n\nTo reply, use the chat in the app (replies to this email do not reach the chat): ${replyUrl}`,
+            html: emailHtml(project, n.title, n.body, url, replyUrl),
           });
           result.email++;
         } catch (e: any) { result.emailFailed++; result.notes.push('email: ' + (e?.message || e)); }
