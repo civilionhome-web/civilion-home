@@ -13,6 +13,7 @@ function inviteText(name) {
     + 'You will land in the admin panel. Tip: use "Add to Home screen" to keep it like an app.';
 }
 
+const ACC = COMPANY.features?.pettyCash === true;   // Dubai: Accountant tick (petty cash)
 const ROLE_LABEL = { staff: 'Staff', office_admin: 'an Office admin', admin: 'an Admin' };
 
 export default function Team() {
@@ -90,7 +91,7 @@ export default function Team() {
   const table = (items, pmCol = false) => (
     <div className="table-wrap">
       <table className="table">
-        <thead><tr><th>Name</th><th>Phone / email</th><th>Role</th>{pmCol && <th title="Project manager: approves day plans, site-offs, DPRs and weekly plans for the projects where they are the PM">PM</th>}<th aria-label="Delete" /></tr></thead>
+        <thead><tr><th>Name</th><th>Phone / email</th><th>Role</th>{pmCol && <th title="Project manager: approves day plans, site-offs, DPRs and weekly plans for the projects where they are the PM">PM</th>}{pmCol && ACC && <th title="Accountant: records petty cash given and verifies everyone's petty cash expenses">Accounts</th>}<th aria-label="Delete" /></tr></thead>
         <tbody>
           {items.map((r) => (
             <tr key={r.id}>
@@ -106,6 +107,9 @@ export default function Team() {
               {pmCol && (
                 <td><label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={r.is_pm === true} onChange={(e) => update(r, { is_pm: e.target.checked })} /> PM</label></td>
               )}
+              {pmCol && ACC && (
+                <td><label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={r.is_accountant === true} onChange={(e) => update(r, { is_accountant: e.target.checked })} /> Accountant</label></td>
+              )}
               <td style={{ textAlign: 'right' }}>
                 {isAdmin && r.id !== user.id && !r.is_super && (r.role !== 'admin' || isSuper)
                   ? <button className="btn small danger" onClick={() => removeUser(r)}>Delete</button>
@@ -113,7 +117,7 @@ export default function Team() {
               </td>
             </tr>
           ))}
-          {items.length === 0 && <tr><td colSpan={pmCol ? 5 : 4} className="muted">Nobody here.</td></tr>}
+          {items.length === 0 && <tr><td colSpan={(pmCol ? 5 : 4) + (pmCol && ACC ? 1 : 0)} className="muted">Nobody here.</td></tr>}
         </tbody>
       </table>
     </div>
