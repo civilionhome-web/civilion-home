@@ -12,6 +12,15 @@ function keyBytes(base64url) {
   return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
 }
 
+// A subscription made with another push key (e.g. before this app got its own key) can't
+// receive notifications any more. Browsers that don't report the key are treated as matching.
+function sameKey(sub) {
+  const k = sub?.options?.applicationServerKey;
+  if (!k) return true;
+  const a = new Uint8Array(k), b = keyBytes(VAPID_PUBLIC_KEY);
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
 // 'on' | 'off' | 'blocked' | 'ios-install' (iPhone: must add to Home Screen first) | 'unsupported'
 export async function pushState() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
@@ -20,6 +29,9 @@ export async function pushState() {
   if (Notification.permission === 'denied') return 'blocked';
   const reg = await navigator.serviceWorker.getRegistration();
   const sub = reg && (await reg.pushManager.getSubscription());
+  if (sub && Notification.permission === 'granted' && !sameKey(sub)) {
+    try { await enablePush(); return 'on'; } catch { return 'off'; }   // move to the new key quietly
+  }
   return sub && Notification.permission === 'granted' ? 'on' : 'off';
 }
 
@@ -30,7 +42,12 @@ export async function enablePush() {
     : 'Notifications were not allowed.');
   const reg = (await navigator.serviceWorker.getRegistration()) || (await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`));
   await navigator.serviceWorker.ready;
-  const sub = (await reg.pushManager.getSubscription())
+  const old = await reg.pushManager.getSubscription();
+  if (old && !sameKey(old)) {
+    await supabase.from('push_subscriptions').delete().eq('endpoint', old.endpoint);
+    await old.unsubscribe();
+  }
+  const sub = (old && sameKey(old) ? old : null)
     || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID_PUBLIC_KEY) }));
   const j = sub.toJSON();
   const { data: { session } } = await supabase.auth.getSession();
