@@ -127,9 +127,11 @@ function drawPlan({ date, projects, plans, names, summary, siteName, logo, offSi
   if (approvedText) doc.text(approvedText, { size: 19, weight: 600, color: '#1f7a3a', gap: 12 });
   const planned = projects.filter((p) => plans.some((x) => x.project_id === p.id));
   const missing = projects.filter((p) => !plans.some((x) => x.project_id === p.id));
-  doc.text(`${planned.length} of ${projects.length} sites planned  ·  ${summary.workers} workers  ·  ${summary.teams.length} teams`, { size: 22, weight: 600, gap: 6 });
+  // e.g. "11 of 16 sites planned · 5 sites off" (all sites, including the ones that are off)
+  const allSites = projects.length + offSites.length;
+  doc.text(`${planned.length} of ${allSites} sites planned${offSites.length ? `  ·  ${offSites.length} site${offSites.length === 1 ? '' : 's'} off` : ''}  ·  ${summary.workers} workers  ·  ${summary.teams.length} teams`, { size: 22, weight: 600, gap: 6 });
   if (missing.length) doc.text(`No plan: ${missing.map((p) => p.name).join(', ')}`, { size: 20, color: '#9b1c1c', gap: 6 });
-  if (offSites.length) doc.text(`Sites off: ${offSites.map((o) => `${o.name} (${o.reason})`).join(', ')}`, { size: 20, color: MUTED, gap: 6 });
+  if (offSites.length) doc.text(`Sites off: ${offSites.map((o) => o.name).join(', ')} (reasons at the end)`, { size: 20, color: MUTED, gap: 6 });
   if (summary.clashes.length) {
     doc.text('Booked at more than one site: ' + summary.clashes.map((c) => `${c.name} (${c.sites.join(', ')})`).join('; '), { size: 20, color: '#8a5a00', gap: 6 });
   }
@@ -184,6 +186,16 @@ function drawPlan({ date, projects, plans, names, summary, siteName, logo, offSi
     if (summary.equipment.length) {
       doc.text('Machinery: ' + summary.equipment.map((e) => e.name + (e.sites.length > 1 ? ` (${e.sites.length} sites!)` : '')).join(', '), { size: 20, gap: 4 });
     }
+  }
+
+  // sites off and why, at the end
+  if (offSites.length) {
+    doc.y += 8; doc.ensure(140);
+    doc.text(`Sites off · ${offSites.length}`, { size: 26, weight: 800, gap: 8 });
+    doc.table(
+      [{ label: 'Site', w: 0.32 }, { label: 'Reason', w: 0.68 }],
+      offSites.map((o) => [o.name, o.reason || '']),
+    );
   }
   return doc.finish();
 }
