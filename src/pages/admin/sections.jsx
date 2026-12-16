@@ -520,7 +520,7 @@ export function BillsSection({ project, say }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   useEffect(() => {
-    if (rows && !f.id && !f.number) setF((x) => ({ ...x, number: String((rows.at(-1)?.number || 0) + 1) }));
+    if (rows && !f.id && !f.number) setF((x) => ({ ...x, number: String((rows[rows.length - 1]?.number || 0) + 1) }));
   }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fill % from amount when contract amount is known
@@ -624,7 +624,7 @@ export function BillsSection({ project, say }) {
         <ErrorBox error={error} />
         <div className="toolbar">
           <button className="btn" disabled={busy}>{f.id ? 'Save changes' : 'Add bill'}</button>
-          {f.id && <button type="button" className="btn ghost" onClick={() => setF({ ...EMPTY_BILL, number: String((rows.at(-1)?.number || 0) + 1) })}>Cancel</button>}
+          {f.id && <button type="button" className="btn ghost" onClick={() => setF({ ...EMPTY_BILL, number: String((rows[rows.length - 1]?.number || 0) + 1) })}>Cancel</button>}
         </div>
       </form>
     </>
