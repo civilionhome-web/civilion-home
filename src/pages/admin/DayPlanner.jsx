@@ -523,7 +523,7 @@ function PlanView({ plan, isAdmin, isSuper, author, changer, canEdit, onEdit, on
           <ChangeBox plan={plan} changer={changer} />
         </>
       )}
-      {!isAdmin && plan.admin_note && <div className="plan-note"><b>Admin:</b> {plan.admin_note}</div>}
+      {plan.admin_note && (!isAdmin || plan.status === 'changes') && <div className="plan-note"><b>{plan.status === 'changes' ? 'Changes asked:' : 'Admin:'}</b> {plan.admin_note}</div>}
 
       {isAdmin && (
         <div className="plan-review no-print">
