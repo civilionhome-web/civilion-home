@@ -156,27 +156,66 @@ export function StagesSection({ project, reloadProject, say }) {
   const [newDates, setNewDates] = useState({ start: '', end: '' });
 
   const save = (id, patch) => run(() => must(supabase.from('stages').update(patch).eq('id', id))).then(reload);
-  // Dates save when you leave the box (not on every key), and only a full, sensible date is accepted
-  async function saveDate(s, field, value, input) {
-    const v = value || null;
-    if (v === s[field]) return;
-    const label = field === 'start_date' ? 'start' : 'end';
-    const keep = () => { if (input) input.value = s[field] || ''; };
-    // A half-typed or invalid date reads as empty: never let that wipe a saved date
-    if (!v && input?.validity?.badInput) { keep(); setError(new Error(`"${s.name}": that ${label} date was not complete, so the saved date was kept.`)); return; }
-    if (!v && s[field] && !window.confirm(`Remove the ${label} date of "${s.name}"?`)) { keep(); return; }
-    if (v && !/^(19|20)\d\d-\d\d-\d\d$/.test(v)) { setError(new Error('Please enter a full date with a 4-digit year.')); return; }
-    const start = field === 'start_date' ? v : s.start_date;
-    const end = field === 'end_date' ? v : s.end_date;
-    if (start && end && end < start) { keep(); setError(new Error(`"${s.name}": end date is before the start date.`)); return; }
-    const ok = await run(() => must(supabase.from('stages').update({ [field]: v }).eq('id', s.id)));
+
+  // Dates are NOT saved as they are typed. New stages and date changes wait here
+  // until "Save stages" is pressed, so they can be checked first.
+  const [drafts, setDrafts] = useState({});     // stage id -> { start_date, end_date }
+  const [added, setAdded] = useState([]);        // new stages not saved yet
+  const [reason, setReason] = useState('');
+  const dateOf = (s, f) => (drafts[s.id] && f in drafts[s.id] ? drafts[s.id][f] : s[f]) || '';
+  const setDraft = (s, f, v) => setDrafts((d) => {
+    const next = { ...(d[s.id] || {}), [f]: v || null };
+    const same = (next.start_date === undefined ? s.start_date : next.start_date) === s.start_date
+              && (next.end_date === undefined ? s.end_date : next.end_date) === s.end_date;
+    const out = { ...d }; if (same) delete out[s.id]; else out[s.id] = next; return out;
+  });
+  const changed = (rows || []).filter((s) => drafts[s.id]);
+  // a change to dates that are already saved needs the super admin (and a reason)
+  const isRevision = (s) => !isSuper && ((s.start_date && dateOf(s, 'start_date') !== s.start_date) || (s.end_date && dateOf(s, 'end_date') !== s.end_date));
+  const revisions = changed.filter(isRevision);
+  const unsaved = changed.length + added.length;
+  useEffect(() => {
+    if (!unsaved) return undefined;
+    const warn = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsaved]);
+
+  async function saveStages() {
+    const okDate = (v) => !v || /^(19|20)\d\d-\d\d-\d\d$/.test(v);
+    for (const s of changed) {
+      const st = dateOf(s, 'start_date') || null, en = dateOf(s, 'end_date') || null;
+      if (!okDate(st) || !okDate(en)) { setError(new Error(`"${s.name}": please enter full dates with a 4-digit year.`)); return; }
+      if (st && en && en < st) { setError(new Error(`"${s.name}": end date is before the start date.`)); return; }
+      if ((s.start_date && !st) || (s.end_date && !en)) {
+        if (!window.confirm(`Remove the saved date of "${s.name}"?`)) return;
+      }
+    }
+    for (const a of added) {
+      if (!a.name.trim()) { setError(new Error('Every new stage needs a name.')); return; }
+      if (a.start && a.end && a.end < a.start) { setError(new Error(`"${a.name}": end date is before the start date.`)); return; }
+    }
+    if (revisions.length && !reason.trim()) { setError(new Error('Write the reason for changing the saved dates. It goes to the super admin with the request.')); return; }
+    const ok = await run(async () => {
+      for (const s of changed) {
+        const patch = { start_date: dateOf(s, 'start_date') || null, end_date: dateOf(s, 'end_date') || null };
+        if (isRevision(s)) patch.pending_reason = reason.trim();
+        await must(supabase.from('stages').update(patch).eq('id', s.id));
+      }
+      if (added.length) {
+        await must(supabase.from('stages').insert(added.map((a, i) => ({
+          project_id: project.id, name: a.name.trim(), position: rows.length + i, start_date: a.start || null, end_date: a.end || null,
+        }))));
+      }
+    });
     if (ok) {
-      // Once a date is set, only the super admin changes it; others send a request
-      if (!isSuper && s[field]) say('Sent to the super admin for approval. The old date stays until it is approved.');
-      else say('Date saved');
-      reload();
+      say(revisions.length
+        ? `Saved. ${revisions.length === 1 ? 'The date change was' : `${revisions.length} date changes were`} sent to the super admin for approval; the old dates stay until approved.`
+        : 'Stages saved');
+      setDrafts({}); setAdded([]); setReason(''); reload(); reloadProject();
     }
   }
+  function discard() { if (window.confirm('Discard the changes that are not saved?')) { setDrafts({}); setAdded([]); setReason(''); } }
   async function decideDates(s, approve) {
     if (await run(async () => { const { error: e } = await supabase.rpc('decide_stage_dates', { p_stage: s.id, p_approve: approve }); if (e) throw e; })) {
       say(approve ? `"${s.name}": new dates approved` : `"${s.name}": date change rejected`); reload(); reloadProject();
@@ -207,12 +246,14 @@ export function StagesSection({ project, reloadProject, say }) {
     reload();
   }
 
-  async function add(e) {
+  // "Add stage" puts it in the list as not saved yet; "Save stages" saves it
+  function add(e) {
     e.preventDefault();
     if (newDates.start && newDates.end && newDates.end < newDates.start) { setError(new Error('End date must be on or after the start date.')); return; }
-    const row = { project_id: project.id, name: newName.trim(), position: rows.length, start_date: newDates.start || null, end_date: newDates.end || null };
-    if (await run(() => must(supabase.from('stages').insert(row)))) { setNewName(''); setNewDates({ start: '', end: '' }); reload(); }
+    setAdded((l) => [...l, { key: Date.now(), name: newName.trim(), start: newDates.start, end: newDates.end }]);
+    setNewName(''); setNewDates({ start: '', end: '' });
   }
+  const setAddedRow = (key, patch) => setAdded((l) => l.map((a) => (a.key === key ? { ...a, ...patch } : a)));
 
   async function remove(s) {
     if (!window.confirm(`Delete stage "${s.name}"${s.start_date || s.end_date ? ' and its dates' : ''}? This can't be undone.`)) return;
@@ -240,7 +281,7 @@ export function StagesSection({ project, reloadProject, say }) {
           </div>
         );
       })()}
-      <div className="small muted">Once a stage has dates, changing them needs the super admin’s approval{isSuper ? ' (your own changes apply at once)' : ''}. </div>
+      <div className="small muted">Add stages and type their dates, check them, then press <b>Save stages</b>. Once a stage’s dates are saved, changing them needs the super admin’s approval and a reason{isSuper ? ' (your own changes apply at once)' : ''}.</div>
       <div className="small muted">Several stages can be in progress at the same time: press <b>Start</b> on each, keep its <b>%</b> up to date, and press <b>Done</b> when finished. Dates are shown to the client on the Progress screen; the note is for extra detail ("curing till 20 Nov").</div>
       <div className="table-wrap">
         <table className="table">
@@ -250,18 +291,20 @@ export function StagesSection({ project, reloadProject, say }) {
               <tr key={s.id}>
                 <td>{i + 1}</td>
                 <td><input className="input" style={{ height: 38, fontSize: 14, minWidth: 180 }} defaultValue={s.name} aria-label="Stage name" onBlur={(e) => e.target.value !== s.name && save(s.id, { name: e.target.value })} /></td>
-                <td><input key={`s-${s.id}-${s.start_date}-${s.pending_at}`} className="input" type="date" style={{ height: 38, fontSize: 13, width: 138, ...(s.start_date ? {} : MISSING) }} defaultValue={s.start_date || ''} aria-label="Start date"
-                  onBlur={(e) => saveDate(s, 'start_date', e.target.value, e.target)} />
+                <td><input className={`input${drafts[s.id] && 'start_date' in drafts[s.id] ? ' unsaved' : ''}`} type="date" style={{ height: 38, fontSize: 13, width: 138, ...(dateOf(s, 'start_date') ? {} : MISSING) }} value={dateOf(s, 'start_date')} aria-label="Start date"
+                  onChange={(e) => setDraft(s, 'start_date', e.target.value)} />
                   {s.date_change_pending && (
                     <div className="stage-pending">
                       Requested: {fmtD(s.pending_start)} – {fmtD(s.pending_end)}<br />by {s.pending_by_name || 'staff'}
+                      {s.pending_reason && <><br /><b>Reason:</b> {s.pending_reason}</>}
                       {isSuper
                         ? <div style={{ marginTop: 4 }}><button className="btn small" disabled={busy} onClick={() => decideDates(s, true)}>Approve</button>{' '}<button className="btn ghost small" disabled={busy} onClick={() => decideDates(s, false)}>Reject</button></div>
                         : <div>Waiting for super admin</div>}
                     </div>
                   )}</td>
-                <td><input key={`e-${s.id}-${s.end_date}-${s.pending_at}`} className="input" type="date" style={{ height: 38, fontSize: 13, width: 138, ...(s.end_date ? {} : MISSING) }} defaultValue={s.end_date || ''} aria-label="End date" min={s.start_date || undefined}
-                  onBlur={(e) => saveDate(s, 'end_date', e.target.value, e.target)} /></td>
+                <td><input className={`input${drafts[s.id] && 'end_date' in drafts[s.id] ? ' unsaved' : ''}`} type="date" style={{ height: 38, fontSize: 13, width: 138, ...(dateOf(s, 'end_date') ? {} : MISSING) }} value={dateOf(s, 'end_date')} aria-label="End date" min={dateOf(s, 'start_date') || undefined}
+                  onChange={(e) => setDraft(s, 'end_date', e.target.value)} />
+                  {isRevision(s) && <div className="small" style={{ color: '#9a6700' }}>Needs approval</div>}</td>
                 <td><input className="input" style={{ height: 38, fontSize: 14, minWidth: 160 }} defaultValue={s.note} aria-label="Note" onBlur={(e) => e.target.value !== s.note && save(s.id, { note: e.target.value })} /></td>
                 <td style={{ whiteSpace: 'nowrap' }}>
                   <select className="select" style={{ height: 38, fontSize: 14, width: 124 }} value={s.status} aria-label="Status" onChange={(e) => setStage(s, { status: e.target.value })}>
@@ -284,6 +327,16 @@ export function StagesSection({ project, reloadProject, say }) {
                 </td>
               </tr>
             ))}
+            {added.map((a, i) => (
+              <tr key={a.key} className="stage-new">
+                <td>{rows.length + i + 1}</td>
+                <td><input className="input unsaved" style={{ height: 38, fontSize: 14, minWidth: 180 }} value={a.name} aria-label="Stage name" onChange={(e) => setAddedRow(a.key, { name: e.target.value })} /></td>
+                <td><input className="input unsaved" type="date" style={{ height: 38, fontSize: 13, width: 138 }} value={a.start} aria-label="Start date" onChange={(e) => setAddedRow(a.key, { start: e.target.value })} /></td>
+                <td><input className="input unsaved" type="date" style={{ height: 38, fontSize: 13, width: 138 }} value={a.end} min={a.start || undefined} aria-label="End date" onChange={(e) => setAddedRow(a.key, { end: e.target.value })} /></td>
+                <td colSpan={2}><span className="pill due">New · not saved</span></td>
+                <td><button className="btn ghost small" onClick={() => setAdded((l) => l.filter((x) => x.key !== a.key))} aria-label="Remove new stage"><Icon name="trash" size={16} /></button></td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -291,8 +344,22 @@ export function StagesSection({ project, reloadProject, say }) {
         <input className="input" style={{ maxWidth: 320 }} required placeholder="New stage name" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="New stage name" />
         <input className="input" type="date" style={{ width: 160 }} value={newDates.start} onChange={(e) => setNewDates({ ...newDates, start: e.target.value })} aria-label="Start date" title="Start date" />
         <input className="input" type="date" style={{ width: 160 }} value={newDates.end} min={newDates.start || undefined} onChange={(e) => setNewDates({ ...newDates, end: e.target.value })} aria-label="End date" title="End date" />
-        <button className="btn" disabled={busy}>Add stage</button>
+        <button className="btn outline" disabled={busy}>Add stage</button>
       </form>
+      {unsaved > 0 && (
+        <div className="card stage-save">
+          <div><b>{unsaved} unsaved change{unsaved === 1 ? '' : 's'}</b>
+            <span className="small muted"> · {[added.length && `${added.length} new stage${added.length === 1 ? '' : 's'}`, changed.length && `dates changed on ${changed.length} stage${changed.length === 1 ? '' : 's'}`].filter(Boolean).join(', ')}. Check, then save.</span></div>
+          {revisions.length > 0 && (
+            <label className="field"><span>Reason for changing saved dates ({revisions.map((s) => s.name).join(', ')}) — goes to the super admin</span>
+              <textarea className="input" rows={2} required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Steel delivery delayed by 5 days; client changed the roof design" /></label>
+          )}
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn" disabled={busy || (revisions.length > 0 && !reason.trim())} onClick={saveStages}>{busy ? 'Saving…' : revisions.length ? 'Save stages & send for approval' : 'Save stages'}</button>
+            <button className="btn ghost" disabled={busy} onClick={discard}>Discard</button>
+          </div>
+        </div>
+      )}
       <ErrorBox error={error} />
     </>
   );
