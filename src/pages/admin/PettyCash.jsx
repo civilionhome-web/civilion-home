@@ -58,7 +58,8 @@ export default function PettyCash() {
   const [box, setBox] = useState(null);         // bill in the lightbox
   const [who, setWho] = useState('');           // staff filter on "All"
   const projects = useProjects();
-  const staff = useStaff(isAccountant || isSuper);
+  const staff = useStaff(true);                  // everyone: needed to choose who receives a transfer
+  const [tr, setTr] = useState(null);           // transfer form value when open
   const today = todayStr();
 
   const load = useCallback(async () => {
@@ -68,15 +69,21 @@ export default function PettyCash() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const mine = useMemo(() => (rows || []).filter((r) => r.staff_id === user.id), [rows, user.id]);
+  const mine = useMemo(() => (rows || []).filter((r) => r.staff_id === user.id || r.to_staff_id === user.id), [rows, user.id]);
   const toVerify = useMemo(() => (rows || []).filter((r) => r.kind === 'expense' && r.status === 'pending' && r.staff_id !== user.id
     && (isAccountant || (isSuper && staffIsAccountant(r, staff)))).sort((a, b) => a.entry_date.localeCompare(b.entry_date)), [rows, user.id, isAccountant, isSuper, staff]);
   const balances = useMemo(() => {
     const m = new Map();
+    const bucket = (id, name) => {
+      const k = id || name;
+      if (!m.has(k)) m.set(k, { id, name, opening: 0, given: 0, returned: 0, transIn: 0, transOut: 0, verified: 0, pending: 0, pendingN: 0, rejectedN: 0 });
+      return m.get(k);
+    };
     (rows || []).forEach((r) => {
       const k = r.staff_id || r.staff_name;
-      const b = m.get(k) || { id: r.staff_id, name: r.staff_name, opening: 0, given: 0, returned: 0, verified: 0, pending: 0, pendingN: 0, rejectedN: 0 };
+      const b = bucket(r.staff_id, r.staff_name);
       const a = Number(r.amount);
+      if (r.kind === 'transfer') { b.transOut += a; bucket(r.to_staff_id, r.to_staff_name).transIn += a; return; }
       if (r.kind === 'opening') b.opening += a;
       else if (r.kind === 'given') b.given += a;
       else if (r.kind === 'returned') b.returned += a;
@@ -85,10 +92,10 @@ export default function PettyCash() {
       else b.rejectedN += 1;
       m.set(k, b);
     });
-    return [...m.values()].map((b) => ({ ...b, inHand: b.opening + b.given - b.returned - b.verified - b.pending }))
+    return [...m.values()].map((b) => ({ ...b, inHand: b.opening + b.given + b.transIn - b.returned - b.transOut - b.verified - b.pending }))
       .sort((x, y) => (x.name || '').localeCompare(y.name || ''));
   }, [rows]);
-  const myBal = balances.find((b) => b.id === user.id) || { opening: 0, given: 0, returned: 0, verified: 0, pending: 0, pendingN: 0, rejectedN: 0, inHand: 0 };
+  const myBal = balances.find((b) => b.id === user.id) || { opening: 0, given: 0, returned: 0, transIn: 0, transOut: 0, verified: 0, pending: 0, pendingN: 0, rejectedN: 0, inHand: 0 };
 
   if (!COMPANY.features?.pettyCash) return <Navigate to="/admin" replace />;
   if (!rows && !error) return <Spinner />;
@@ -125,6 +132,17 @@ export default function PettyCash() {
     setCash(null); say(cash.kind === 'opening' ? 'Opening balance saved' : cash.kind === 'given' ? 'Cash given recorded' : 'Cash returned recorded'); load();
   }
 
+  async function saveTransfer(e) {
+    e.preventDefault();
+    setTr({ ...tr, busy: true }); setError(null);
+    const body = { amount: Number(tr.amount), entry_date: tr.entry_date || today, description: tr.description.trim() };
+    const { error: err } = tr.id
+      ? await supabase.from('petty_cash').update(body).eq('id', tr.id)
+      : await supabase.from('petty_cash').insert({ ...body, kind: 'transfer', staff_id: tr.from || user.id, to_staff_id: tr.to });
+    if (err) { setError(err); setTr({ ...tr, busy: false }); return; }
+    setTr(null); say(tr.id ? 'Transfer updated' : 'Transfer booked'); load();
+  }
+
   async function verify(r) {
     setError(null);
     const { error: err } = await supabase.from('petty_cash').update({ status: 'verified' }).eq('id', r.id);
@@ -143,7 +161,7 @@ export default function PettyCash() {
     if (err) setError(err); else { say('Back to “to verify”'); load(); }
   }
   async function remove(r) {
-    if (!window.confirm(r.kind === 'expense' ? 'Delete this expense?' : r.kind === 'opening' ? 'Delete this opening balance?' : `Delete this cash ${r.kind} entry?`)) return;
+    if (!window.confirm(r.kind === 'expense' ? 'Delete this expense?' : r.kind === 'opening' ? 'Delete this opening balance?' : r.kind === 'transfer' ? `Delete this transfer to ${r.to_staff_name}? Both balances change back.` : `Delete this cash ${r.kind} entry?`)) return;
     const { error: err } = await supabase.from('petty_cash').delete().eq('id', r.id);
     if (err) setError(err); else { say('Deleted'); load(); }
   }
@@ -169,7 +187,13 @@ export default function PettyCash() {
               <button className="btn small ghost" onClick={() => remove(r)}>Delete</button>
             </>
           )}
-          {r.kind !== 'expense' && isAccountant && (
+          {r.kind === 'transfer' && (r.staff_id === user.id || isAccountant) && (
+            <>
+              <button className="btn small ghost" onClick={() => setTr({ id: r.id, from: r.staff_id, to: r.to_staff_id, amount: String(r.amount), entry_date: r.entry_date, description: r.description })}>Edit</button>
+              <button className="btn small ghost" onClick={() => remove(r)}>Delete</button>
+            </>
+          )}
+          {r.kind !== 'expense' && r.kind !== 'transfer' && isAccountant && (
             <>
               <button className="btn small ghost" onClick={() => setCash({ id: r.id, kind: r.kind, staff_id: r.staff_id, amount: String(Math.abs(Number(r.amount))), owes: Number(r.amount) < 0, entry_date: r.entry_date, description: r.description })}>Edit</button>
               <button className="btn small ghost" onClick={() => remove(r)}>Delete</button>
@@ -180,14 +204,15 @@ export default function PettyCash() {
   );
 
   const hasOpening = new Set((rows || []).filter((r) => r.kind === 'opening').map((r) => r.staff_id));
-  const allShown = (rows || []).filter((r) => !who || (r.staff_id || r.staff_name) === who);
+  const allShown = (rows || []).filter((r) => !who || (r.staff_id || r.staff_name) === who || (r.to_staff_id || r.to_staff_name) === who);
 
   return (
     <>
-      <div className="between">
+      <div className="between" style={{ flexWrap: 'wrap', gap: 8 }}>
         <h1>Petty cash</h1>
-        <div className="row" style={{ gap: 8 }}>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           {isAccountant && <button className="btn ghost" onClick={() => setCash({ kind: 'given', staff_id: '', amount: '', entry_date: today, description: '' })}>Cash entry</button>}
+          <button className="btn ghost" onClick={() => setTr({ from: user.id, to: '', amount: '', entry_date: today, description: '' })}>Transfer</button>
           <button className="btn" onClick={() => setExp({ ...EMPTY_EXP, entry_date: today })}>+ Add expense</button>
         </div>
       </div>
@@ -210,6 +235,8 @@ export default function PettyCash() {
             <div className="small muted" style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
               {myBal.opening !== 0 && <span>Opening {money(myBal.opening)}</span>}
               <span>Given {money(myBal.given)}</span>
+              {myBal.transIn > 0 && <span>Received from staff {money(myBal.transIn)}</span>}
+              {myBal.transOut > 0 && <span>Handed to staff {money(myBal.transOut)}</span>}
               <span>Spent {money(myBal.verified + myBal.pending)}</span>
               {myBal.returned > 0 && <span>Returned {money(myBal.returned)}</span>}
               {myBal.pendingN > 0 && <span>{myBal.pendingN} to verify ({money(myBal.pending)})</span>}
@@ -234,20 +261,21 @@ export default function PettyCash() {
       {current === 'balances' && (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Staff</th><th>Opening</th><th>Given</th><th>Returned</th><th>Spent</th><th>In hand</th><th>To verify</th></tr></thead>
+            <thead><tr><th>Staff</th><th>Opening</th><th>Given</th><th>Transfers</th><th>Returned</th><th>Spent</th><th>In hand</th><th>To verify</th></tr></thead>
             <tbody>
               {balances.map((b) => (
                 <tr key={b.id || b.name} style={{ cursor: 'pointer' }} onClick={() => { setWho(b.id || b.name); pick('all'); }}>
                   <td><b>{b.name || 'Staff'}</b></td>
                   <td>{b.opening ? money(b.opening) : '—'}</td>
                   <td>{money(b.given)}</td>
+                  <td>{b.transIn || b.transOut ? `${b.transIn - b.transOut >= 0 ? '+' : ''}${money(b.transIn - b.transOut)}` : '—'}</td>
                   <td>{money(b.returned)}</td>
                   <td>{money(b.verified + b.pending)}</td>
                   <td style={{ fontWeight: 700, color: b.inHand < 0 ? '#9b1c1c' : undefined }}>{money(b.inHand)}</td>
                   <td>{b.pendingN ? `${b.pendingN} · ${money(b.pending)}` : '—'}</td>
                 </tr>
               ))}
-              {balances.length === 0 && <tr><td colSpan={7} className="muted">No petty cash yet.</td></tr>}
+              {balances.length === 0 && <tr><td colSpan={8} className="muted">No petty cash yet.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -303,6 +331,38 @@ export default function PettyCash() {
             )}
             <ErrorBox error={error} />
             <button className="btn" disabled={exp.busy}>{exp.busy ? 'Saving…' : exp.id ? 'Save and send for verification' : 'Book expense'}</button>
+          </form>
+        </Sheet>
+      )}
+
+      {tr && (
+        <Sheet title={tr.id ? 'Edit transfer' : 'Transfer petty cash'} onClose={() => setTr(null)}>
+          <form onSubmit={saveTransfer} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {!tr.id && <div className="small muted">Cash handed from one staff member to another. It comes off the giver’s cash in hand and is added to the receiver’s straight away; the receiver gets an alert.</div>}
+            {!tr.id && isAccountant && (
+              <label className="field"><span>Given by</span>
+                <select className="select" required value={tr.from} onChange={(e) => setTr({ ...tr, from: e.target.value, to: tr.to === e.target.value ? '' : tr.to })}>
+                  {staff.map((p) => <option key={p.id} value={p.id}>{(p.full_name || p.email) + (p.id === user.id ? ' (you)' : '')}</option>)}
+                </select></label>
+            )}
+            {!tr.id && (
+              <label className="field"><span>Given to</span>
+                <select className="select" required value={tr.to} onChange={(e) => setTr({ ...tr, to: e.target.value })}>
+                  <option value="" disabled>Choose…</option>
+                  {staff.filter((p) => p.id !== (tr.from || user.id)).map((p) => <option key={p.id} value={p.id}>{p.full_name || p.email}</option>)}
+                </select></label>
+            )}
+            {tr.id && <div className="small"><b>{(staff.find((p) => p.id === tr.from) || {}).full_name || 'Giver'}</b> → <b>{(staff.find((p) => p.id === tr.to) || {}).full_name || 'Receiver'}</b></div>}
+            <div className="row" style={{ gap: 10 }}>
+              <label className="field" style={{ flex: 1 }}><span>Amount ({COMPANY.currency})</span>
+                <input className="input" type="number" inputMode="decimal" min="0.01" step="0.01" required value={tr.amount} onChange={(e) => setTr({ ...tr, amount: e.target.value })} /></label>
+              <label className="field" style={{ flex: 1 }}><span>Date</span>
+                <input className="input" type="date" max={today} required value={tr.entry_date} onChange={(e) => setTr({ ...tr, entry_date: e.target.value })} /></label>
+            </div>
+            <label className="field"><span>Note</span>
+              <input className="input" placeholder="For tiles pickup at Villa JBR" value={tr.description} onChange={(e) => setTr({ ...tr, description: e.target.value })} /></label>
+            <ErrorBox error={error} />
+            <button className="btn" disabled={tr.busy}>{tr.busy ? 'Saving…' : tr.id ? 'Save' : 'Book transfer'}</button>
           </form>
         </Sheet>
       )}
@@ -363,9 +423,12 @@ function staffIsAccountant(r, staffList) {
 
 function EntryRow({ r, me, showName, onBill, actions }) {
   const KIND = { opening: ['Opening balance', 'current'], given: ['Cash given', 'current'], returned: ['Cash returned', 'upcoming'] };
-  const [label, cls] = r.kind === 'expense' ? STATUS[r.status] : KIND[r.kind];
   const amt = Number(r.amount);
-  const sign = r.kind === 'given' || (r.kind === 'opening' && amt > 0) ? '+' : '−';
+  const tIn = r.kind === 'transfer' && r.to_staff_id === me, tOut = r.kind === 'transfer' && r.staff_id === me;
+  const [label, cls] = r.kind === 'expense' ? STATUS[r.status]
+    : r.kind === 'transfer' ? (tIn ? ['Received', 'current'] : tOut ? ['Handed over', 'upcoming'] : ['Transfer', 'current'])
+    : KIND[r.kind];
+  const sign = r.kind === 'transfer' ? (tIn ? '+' : tOut ? '−' : '') : r.kind === 'given' || (r.kind === 'opening' && amt > 0) ? '+' : '−';
   return (
     <div className="list-row" style={{ alignItems: 'flex-start' }}>
       {r.kind === 'expense' && (
@@ -383,7 +446,8 @@ function EntryRow({ r, me, showName, onBill, actions }) {
           <span className={`pill ${cls}`}>{label}</span>
         </div>
         <div className="small">
-          {[showName ? (r.staff_id === me ? 'You' : r.staff_name) : null, shortDate(r.entry_date),
+          {[r.kind === 'transfer' ? (tIn ? `From ${r.staff_name}` : tOut ? `To ${r.to_staff_name}` : `${r.staff_name} → ${r.to_staff_name}`)
+            : showName ? (r.staff_id === me ? 'You' : r.staff_name) : null, shortDate(r.entry_date),
             r.kind === 'expense' ? catLabel(r.category) : null, r.kind === 'expense' ? (r.project?.name || 'Office / general') : null]
             .filter(Boolean).join(' · ')}
         </div>
