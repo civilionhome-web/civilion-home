@@ -4,7 +4,7 @@ import { COMPANY } from '../../company';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
 import { uploadFile, openFile } from '../../lib/files';
-import { shortDate, longDate } from '../../lib/format';
+import { shortDate, longDate, timeIn, IST } from '../../lib/format';
 import { todayStr } from '../../lib/schedule';
 import { Spinner, ErrorBox, Sheet, Photo, Lightbox, useToast } from '../../components/ui';
 
@@ -56,7 +56,10 @@ export default function PettyCash() {
   const [exp, setExp] = useState(null);         // expense form value when open
   const [cash, setCash] = useState(null);       // cash form value when open
   const [box, setBox] = useState(null);         // bill in the lightbox
-  const [who, setWho] = useState('');           // staff filter on "All"
+  const [who, setWho] = useState('');           // staff filter on "Transactions"
+  const [q, setQ] = useState('');               // search
+  const [kindF, setKindF] = useState('');       // type filter
+  const [txn, setTxn] = useState(null);         // transaction open in the details sheet
   const projects = useProjects();
   const staff = useStaff(true);                  // everyone: needed to choose who receives a transfer
   const [tr, setTr] = useState(null);           // transfer form value when open
@@ -167,44 +170,65 @@ export default function PettyCash() {
   }
   const editExpense = (r) => setExp({ ...EMPTY_EXP, ...r, amount: String(r.amount), project_id: r.project_id || '', noBill: !r.bill_path, no_bill_reason: r.no_bill_reason || '', file: null });
 
-  const tabs = [['mine', 'Mine']];
+  const tabs = [['mine', 'My transactions']];
   if (canVerify) tabs.push(['verify', `To verify${toVerify.length ? ` · ${toVerify.length}` : ''}`]);
-  if (seesAll) tabs.push(['balances', 'Balances'], ['all', 'All entries']);
+  if (seesAll) tabs.push(['balances', 'Balances'], ['all', 'Transactions']);
   const pick = (k) => setParams(k === 'mine' ? {} : { tab: k });
   const current = tabs.some(([k]) => k === tab) ? tab : 'mine';
 
-  const row = (r, opts = {}) => (
-    <EntryRow key={r.id} r={r} me={user.id} showName={opts.showName} onBill={setBox}
-      actions={(
+  const close = (fn) => (r) => { setTxn(null); fn(r); };
+  const actionsFor = (r, opts = {}) => {
+    const verify2 = close(verify), sendBack2 = close(sendBack), reopen2 = close(reopen), remove2 = close(remove), editExpense2 = close(editExpense);
+    return (
         <>
-          {opts.verify && <button className="btn small" onClick={() => verify(r)}>Verify</button>}
-          {opts.verify && <button className="btn small ghost" onClick={() => sendBack(r)}>Send back</button>}
+          {(opts.verify || (r.kind === 'expense' && r.status === 'pending' && r.staff_id !== user.id && canVerify && (isAccountant || staffIsAccountant(r, staff))))
+            && <button className="btn small" onClick={() => verify2(r)}>Verify</button>}
+          {(opts.verify || (r.kind === 'expense' && r.status === 'pending' && r.staff_id !== user.id && canVerify && (isAccountant || staffIsAccountant(r, staff))))
+            && <button className="btn small ghost" onClick={() => sendBack2(r)}>Send back</button>}
           {!opts.verify && canVerify && r.kind === 'expense' && r.staff_id !== user.id && r.status !== 'pending'
-            && (isAccountant || staffIsAccountant(r, staff)) && <button className="btn small ghost" onClick={() => reopen(r)}>Undo</button>}
+            && (isAccountant || staffIsAccountant(r, staff)) && <button className="btn small ghost" onClick={() => reopen2(r)}>Undo</button>}
           {r.kind === 'expense' && r.staff_id === user.id && r.status !== 'verified' && (
             <>
-              <button className="btn small ghost" onClick={() => editExpense(r)}>{r.status === 'rejected' ? 'Fix & resend' : 'Edit'}</button>
-              <button className="btn small ghost" onClick={() => remove(r)}>Delete</button>
+              <button className="btn small ghost" onClick={() => editExpense2(r)}>{r.status === 'rejected' ? 'Fix & resend' : 'Edit'}</button>
+              <button className="btn small ghost" onClick={() => remove2(r)}>Delete</button>
             </>
           )}
           {r.kind === 'transfer' && (r.staff_id === user.id || isAccountant) && (
             <>
-              <button className="btn small ghost" onClick={() => setTr({ id: r.id, from: r.staff_id, to: r.to_staff_id, amount: String(r.amount), entry_date: r.entry_date, description: r.description })}>Edit</button>
-              <button className="btn small ghost" onClick={() => remove(r)}>Delete</button>
+              <button className="btn small ghost" onClick={() => { setTxn(null); setTr({ id: r.id, from: r.staff_id, to: r.to_staff_id, amount: String(r.amount), entry_date: r.entry_date, description: r.description }); }}>Edit</button>
+              <button className="btn small ghost" onClick={() => remove2(r)}>Delete</button>
             </>
           )}
           {r.kind !== 'expense' && r.kind !== 'transfer' && isAccountant && (
             <>
-              <button className="btn small ghost" onClick={() => setCash({ id: r.id, kind: r.kind, staff_id: r.staff_id, amount: String(Math.abs(Number(r.amount))), owes: Number(r.amount) < 0, entry_date: r.entry_date, description: r.description })}>Edit</button>
-              <button className="btn small ghost" onClick={() => remove(r)}>Delete</button>
+              <button className="btn small ghost" onClick={() => { setTxn(null); setCash({ id: r.id, kind: r.kind, staff_id: r.staff_id, amount: String(Math.abs(Number(r.amount))), owes: Number(r.amount) < 0, entry_date: r.entry_date, description: r.description }); }}>Edit</button>
+              <button className="btn small ghost" onClick={() => remove2(r)}>Delete</button>
             </>
           )}
         </>
-      )} />
-  );
+    );
+  };
+  const row = (r, opts = {}) => <EntryRow key={r.id} r={r} me={user.id} showName={opts.showName} onBill={setBox} actions={actionsFor(r, opts)} />;
 
   const hasOpening = new Set((rows || []).filter((r) => r.kind === 'opening').map((r) => r.staff_id));
-  const allShown = (rows || []).filter((r) => !who || (r.staff_id || r.staff_name) === who || (r.to_staff_id || r.to_staff_name) === who);
+  const match = (r) => {
+    if (kindF && r.kind !== kindF) return false;
+    if (!q.trim()) return true;
+    const t = q.trim().toLowerCase();
+    return [r.description, r.staff_name, r.to_staff_name, catLabel(r.category), r.project?.name, r.no_bill_reason, r.accountant_note, String(r.amount)]
+      .some((x) => (x || '').toLowerCase().includes(t));
+  };
+  const allShown = (rows || []).filter((r) => (!who || (r.staff_id || r.staff_name) === who || (r.to_staff_id || r.to_staff_name) === who) && match(r));
+  const mineShown = mine.filter(match);
+  const filters = (
+    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+      <input className="input" style={{ flex: '1 1 180px' }} placeholder="Search description, name, site, amount" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" />
+      <select className="select" style={{ flex: '0 1 170px' }} value={kindF} onChange={(e) => setKindF(e.target.value)} aria-label="Type">
+        <option value="">All types</option><option value="expense">Expenses</option><option value="transfer">Transfers</option>
+        <option value="given">Cash given</option><option value="returned">Cash returned</option><option value="opening">Opening balance</option>
+      </select>
+    </div>
+  );
 
   return (
     <>
@@ -244,10 +268,9 @@ export default function PettyCash() {
             </div>
             {myBal.inHand < 0 && <div className="small muted">You have spent more than you were given. The office owes you {money(-myBal.inHand)}.</div>}
           </div>
-          <div className="card" style={{ padding: '4px 16px' }}>
-            {mine.map((r) => row(r))}
-            {mine.length === 0 && <div className="list-row muted">Nothing yet. Tap “+ Add expense” when you spend petty cash.</div>}
-          </div>
+          {mine.length > 0 && filters}
+          <TxnList rows={mineShown} me={user.id} onOpen={setTxn}
+            empty={mine.length === 0 ? 'Nothing yet. Tap “+ Add expense” when you spend petty cash.' : 'No transactions match.'} />
         </>
       )}
 
@@ -287,10 +310,8 @@ export default function PettyCash() {
             <option value="">Everyone</option>
             {balances.map((b) => <option key={b.id || b.name} value={b.id || b.name}>{b.name || 'Staff'}</option>)}
           </select>
-          <div className="card" style={{ padding: '4px 16px' }}>
-            {allShown.map((r) => row(r, { showName: true }))}
-            {allShown.length === 0 && <div className="list-row muted">No entries.</div>}
-          </div>
+          {filters}
+          <TxnList rows={allShown} me={user.id} everyone onOpen={setTxn} empty="No transactions match." />
         </>
       )}
 
@@ -410,6 +431,12 @@ export default function PettyCash() {
         </Sheet>
       )}
 
+      {txn && (
+        <Sheet title="Transaction details" onClose={() => setTxn(null)}>
+          <TxnDetail r={txn} me={user.id} staff={staff} onBill={setBox} actions={actionsFor(txn)} />
+        </Sheet>
+      )}
+
       {box && <Lightbox path={box.path} caption={box.caption} onClose={() => setBox(null)} />}
       {toast}
     </>
@@ -458,6 +485,126 @@ function EntryRow({ r, me, showName, onBill, actions }) {
         {r.kind === 'expense' && r.status === 'verified' && r.verified_at && <div className="small muted">Verified {longDate(r.verified_at.slice(0, 10))}</div>}
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>{actions}</div>
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- transaction history (Google Pay style)
+
+const dayLabel = (d) => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const monthLabel = (d) => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+const bookedDay = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: IST });   // YYYY-MM-DD in company time
+const whenText = (r) => {
+  const t = r.created_at ? timeIn(r.created_at, IST) : '';
+  if (!r.created_at || bookedDay(r.created_at) === r.entry_date) return `${shortDate(r.entry_date)}${t ? `, ${t}` : ''}`;
+  return `${shortDate(r.entry_date)} · booked ${shortDate(bookedDay(r.created_at))}, ${t}`;
+};
+
+// How a transaction reads for the person looking at it (or, on the everyone list, for the staff member it belongs to)
+function describe(r, me, everyone) {
+  const amt = Number(r.amount);
+  const self = !everyone;
+  if (r.kind === 'transfer') {
+    if (self && r.to_staff_id === me) return { title: `Received from ${r.staff_name}`, icon: '⇄', dir: 'in' };
+    if (self && r.staff_id === me) return { title: `Paid to ${r.to_staff_name}`, icon: '⇄', dir: 'out' };
+    return { title: `${r.staff_name} → ${r.to_staff_name}`, icon: '⇄', dir: '' };
+  }
+  if (r.kind === 'given') return { title: self ? 'Cash from the accountant' : `Cash given to ${r.staff_name}`, icon: '↓', dir: 'in' };
+  if (r.kind === 'returned') return { title: self ? 'Returned to the office' : `${r.staff_name} returned cash`, icon: '↑', dir: 'out' };
+  if (r.kind === 'opening') return { title: self ? 'Opening balance' : `Opening balance · ${r.staff_name}`, icon: '◎', dir: amt < 0 ? 'out' : 'in' };
+  return { title: r.description || catLabel(r.category), icon: (catLabel(r.category) || '?').charAt(0), dir: 'out' };
+}
+
+function TxnList({ rows, me, everyone, onOpen, empty }) {
+  if (!rows.length) return <div className="card muted">{empty}</div>;
+  const groups = [];
+  const sorted = [...rows].sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at || '').localeCompare(a.created_at || ''));
+  sorted.forEach((r) => {
+    const m = monthLabel(r.entry_date);
+    if (!groups.length || groups[groups.length - 1].m !== m) groups.push({ m, items: [] });
+    groups[groups.length - 1].items.push(r);
+  });
+  return groups.map((g) => (
+    <div key={g.m}>
+      <div className="small muted" style={{ fontWeight: 600, margin: '6px 4px' }}>{g.m}</div>
+      <div className="card" style={{ padding: '2px 12px' }}>
+        {g.items.map((r) => <TxnRow key={r.id} r={r} me={me} everyone={everyone} onOpen={onOpen} />)}
+      </div>
+    </div>
+  ));
+}
+
+function TxnRow({ r, me, everyone, onOpen }) {
+  const d = describe(r, me, everyone);
+  const amt = Math.abs(Number(r.amount));
+  const color = d.dir === 'in' ? '#0f7b3f' : undefined;
+  const sign = d.dir === 'in' ? '+' : d.dir === 'out' ? '−' : '';
+  const sub = [everyone && r.kind === 'expense' ? r.staff_name : null, whenText(r),
+    r.kind === 'expense' ? (r.project?.name || 'Office / general') : null].filter(Boolean).join(' · ');
+  const st = r.kind === 'expense' ? { pending: ['To verify', '#b45309'], rejected: ['Sent back', '#9b1c1c'], verified: ['Verified', '#0f7b3f'] }[r.status] : null;
+  return (
+    <button type="button" onClick={() => onOpen(r)} className="list-row"
+      style={{ width: '100%', background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', alignItems: 'center', gap: 12, padding: '12px 0', font: 'inherit', color: 'inherit' }}>
+      <span aria-hidden style={{ width: 40, height: 40, flex: 'none', borderRadius: '50%', display: 'grid', placeItems: 'center', fontWeight: 700,
+        background: d.dir === 'in' ? '#e7f6ee' : 'var(--bg, #f3f1ee)', color: d.dir === 'in' ? '#0f7b3f' : 'var(--brand, #8a1c22)' }}>{d.icon}</span>
+      <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <b style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.title}</b>
+        <span className="small muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sub}</span>
+      </span>
+      <span style={{ textAlign: 'right', flex: 'none', display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <b style={{ color }}>{sign}{money(amt)}</b>
+        {st && <span className="small" style={{ color: st[1], fontWeight: 600 }}>{st[0]}</span>}
+      </span>
+    </button>
+  );
+}
+
+function TxnDetail({ r, me, staff, onBill, actions }) {
+  const d = describe(r, me, !(r.staff_id === me || r.to_staff_id === me));
+  const amt = Math.abs(Number(r.amount));
+  const nameOf = (id) => (staff.find((p) => p.id === id) || {}).full_name || '';
+  const TYPE = { expense: 'Expense', transfer: 'Transfer between staff', given: 'Cash given by the accountant', returned: 'Cash returned to the office', opening: 'Opening balance' };
+  const STATUS_TXT = { pending: 'Waiting for the accountant', verified: 'Verified', rejected: 'Sent back' };
+  const lines = [
+    ['Type', TYPE[r.kind]],
+    r.kind === 'transfer' ? ['From', r.staff_name] : ['Staff member', r.staff_name],
+    r.kind === 'transfer' ? ['To', r.to_staff_name] : null,
+    ['Date', dayLabel(r.entry_date)],
+    r.created_at ? ['Booked', `${longDate(r.created_at)}, ${timeIn(r.created_at, IST)}${nameOf(r.created_by) ? ` by ${nameOf(r.created_by)}` : ''}`] : null,
+    r.kind === 'expense' ? ['Category', catLabel(r.category)] : null,
+    r.kind === 'expense' ? ['Site', r.project?.name || 'Office / general'] : null,
+    ['Description', r.description || '—'],
+    r.kind === 'opening' && Number(r.amount) < 0 ? ['Note', `Office owes ${r.staff_name} this amount`] : null,
+    r.kind === 'expense' ? ['Status', STATUS_TXT[r.status]] : null,
+    r.kind === 'expense' && r.status !== 'pending' && r.verified_at ? [r.status === 'rejected' ? 'Sent back' : 'Verified',
+      `${longDate(r.verified_at)}, ${timeIn(r.verified_at, IST)}${nameOf(r.verified_by) ? ` by ${nameOf(r.verified_by)}` : ''}`] : null,
+    r.accountant_note ? ['Accountant’s note', r.accountant_note] : null,
+    r.kind === 'expense' && !r.bill_path ? ['Bill', `No bill: ${r.no_bill_reason || '—'}`] : null,
+    ['Reference', r.id.slice(0, 8).toUpperCase()],
+  ].filter(Boolean);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ textAlign: 'center' }}>
+        <div className="muted">{d.title}</div>
+        <div style={{ fontSize: 32, fontWeight: 800, color: d.dir === 'in' ? '#0f7b3f' : undefined }}>
+          {d.dir === 'in' ? '+' : d.dir === 'out' ? '−' : ''}{money(amt)}
+        </div>
+      </div>
+      <div className="card" style={{ padding: '4px 14px' }}>
+        {lines.map(([k, v]) => (
+          <div key={k} className="between" style={{ gap: 12, padding: '9px 0', borderBottom: '1px solid var(--line, #eee)', alignItems: 'flex-start' }}>
+            <span className="small muted" style={{ flex: 'none' }}>{k}</span>
+            <span className="small" style={{ textAlign: 'right', fontWeight: 600 }}>{v}</span>
+          </div>
+        ))}
+      </div>
+      {r.kind === 'expense' && r.bill_path && (
+        isPdf(r.bill_path)
+          ? <button type="button" className="btn ghost" onClick={() => openFile(r.bill_path)}>Open bill (PDF)</button>
+          : <Photo path={r.bill_path} alt="Bill" style={{ width: '100%', maxHeight: 320, objectFit: 'contain', borderRadius: 12, background: 'var(--bg)' }}
+              onClick={() => onBill({ path: r.bill_path, caption: `${r.staff_name} · ${money(amt)} · ${r.description}` })} />
+      )}
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>{actions}</div>
     </div>
   );
 }
