@@ -63,12 +63,15 @@ export default function PettyCash() {
   const projects = useProjects();
   const staff = useStaff(true);                  // everyone: needed to choose who receives a transfer
   const [tr, setTr] = useState(null);           // transfer form value when open
+  const [dels, setDels] = useState([]);         // delete requests (D05)
   const today = todayStr();
 
   const load = useCallback(async () => {
     const { data, error: e } = await supabase.from('petty_cash').select('*, project:projects(name)')
       .order('entry_date', { ascending: false }).order('created_at', { ascending: false });
     if (e) setError(e); else setRows(data || []);
+    const { data: d } = await supabase.from('petty_cash_delete_requests').select('*').order('requested_at', { ascending: false });
+    setDels(d || []);
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -168,17 +171,60 @@ export default function PettyCash() {
     const { error: err } = await supabase.from('petty_cash').delete().eq('id', r.id);
     if (err) setError(err); else { say('Deleted'); load(); }
   }
+  async function askDelete(r) {
+    const reason = window.prompt(isAccountant
+      ? 'Why should this entry be deleted? It goes to the super admin for approval.'
+      : 'Why should this entry be deleted? The accountant checks it, then the super admin approves.');
+    if (reason === null) return;
+    if (!reason.trim()) { setError({ message: 'Write why the entry should be deleted.' }); return; }
+    setError(null);
+    const { error: err } = await supabase.rpc('petty_cash_request_delete', { p_entry: r.id, p_reason: reason.trim() });
+    if (err) setError(err); else { say(isAccountant ? 'Sent to the super admin for approval' : 'Delete request sent to the accountant'); load(); }
+  }
+  async function checkDelete(d, forward) {
+    const note = window.prompt(forward ? 'Note for the super admin (optional)' : 'Why is the request declined? The staff member sees this.', '');
+    if (note === null) return;
+    if (!forward && !note.trim()) { setError({ message: 'Write why the request is declined.' }); return; }
+    setError(null);
+    const { error: err } = await supabase.rpc('petty_cash_delete_check', { p_request: d.id, p_forward: forward, p_note: note.trim() });
+    if (err) setError(err); else { say(forward ? 'Sent for approval' : 'Request declined'); load(); }
+  }
+  async function decideDelete(d, approve) {
+    const note = approve
+      ? (window.confirm(`Delete ${entryText(d.entry)}? Balances change at once. A copy stays in the Deleted list.`) ? '' : null)
+      : window.prompt('Why is the delete rejected? The staff member and the accountant see this.', '');
+    if (note === null) return;
+    if (!approve && !note.trim()) { setError({ message: 'Write why the delete is rejected.' }); return; }
+    setError(null);
+    const { error: err } = await supabase.rpc('petty_cash_delete_decide', { p_request: d.id, p_approve: approve, p_note: note.trim() });
+    if (err) setError(err); else { say(approve ? 'Entry deleted' : 'Delete rejected'); load(); }
+  }
+  async function withdrawDelete(d) {
+    if (!window.confirm('Withdraw this delete request?')) return;
+    const { error: err } = await supabase.rpc('petty_cash_delete_withdraw', { p_request: d.id });
+    if (err) setError(err); else { say('Request withdrawn'); load(); }
+  }
   const editExpense = (r) => setExp({ ...EMPTY_EXP, ...r, amount: String(r.amount), project_id: r.project_id || '', noBill: !r.bill_path, no_bill_reason: r.no_bill_reason || '', file: null });
 
   const tabs = [['mine', 'My transactions']];
   if (canVerify) tabs.push(['verify', `To verify${toVerify.length ? ` · ${toVerify.length}` : ''}`]);
   if (seesAll) tabs.push(['balances', 'Balances'], ['all', 'Transactions']);
+  const openDel = new Map(dels.filter((d) => d.status === 'requested' || d.status === 'forwarded').map((d) => [d.entry_id, d]));
+  const lastDel = new Map();
+  dels.forEach((d) => { if (!lastDel.has(d.entry_id)) lastDel.set(d.entry_id, d); });   // newest first
+  const delsForMe = dels.filter((d) => (isAccountant && d.status === 'requested') || (isSuper && d.status === 'forwarded'));
+  if (seesAll) tabs.push(['deletes', `Delete requests${delsForMe.length ? ` · ${delsForMe.length}` : ''}`]);
   const pick = (k) => setParams(k === 'mine' ? {} : { tab: k });
   const current = tabs.some(([k]) => k === tab) ? tab : 'mine';
 
   const close = (fn) => (r) => { setTxn(null); fn(r); };
+  // entries this person can already delete without approval (same rules as the database)
+  const canDeleteNow = (r) => (r.kind === 'expense' && r.staff_id === user.id && r.status !== 'verified')
+    || (r.kind === 'transfer' && (r.staff_id === user.id || isAccountant))
+    || (r.kind !== 'expense' && r.kind !== 'transfer' && isAccountant);
   const actionsFor = (r, opts = {}) => {
     const verify2 = close(verify), sendBack2 = close(sendBack), reopen2 = close(reopen), remove2 = close(remove), editExpense2 = close(editExpense);
+    const askDelete2 = close(askDelete), withdraw2 = close(withdrawDelete);
     return (
         <>
           {(opts.verify || (r.kind === 'expense' && r.status === 'pending' && r.staff_id !== user.id && canVerify && (isAccountant || staffIsAccountant(r, staff))))
@@ -187,23 +233,29 @@ export default function PettyCash() {
             && <button className="btn small ghost" onClick={() => sendBack2(r)}>Send back</button>}
           {!opts.verify && canVerify && r.kind === 'expense' && r.staff_id !== user.id && r.status !== 'pending'
             && (isAccountant || staffIsAccountant(r, staff)) && <button className="btn small ghost" onClick={() => reopen2(r)}>Undo</button>}
-          {r.kind === 'expense' && r.staff_id === user.id && r.status !== 'verified' && (
+          {r.kind === 'expense' && r.staff_id === user.id && r.status !== 'verified' && !openDel.has(r.id) && (
             <>
               <button className="btn small ghost" onClick={() => editExpense2(r)}>{r.status === 'rejected' ? 'Fix & resend' : 'Edit'}</button>
               <button className="btn small ghost" onClick={() => remove2(r)}>Delete</button>
             </>
           )}
-          {r.kind === 'transfer' && (r.staff_id === user.id || isAccountant) && (
+          {r.kind === 'transfer' && (r.staff_id === user.id || isAccountant) && !openDel.has(r.id) && (
             <>
               <button className="btn small ghost" onClick={() => { setTxn(null); setTr({ id: r.id, from: r.staff_id, to: r.to_staff_id, amount: String(r.amount), entry_date: r.entry_date, description: r.description }); }}>Edit</button>
               <button className="btn small ghost" onClick={() => remove2(r)}>Delete</button>
             </>
           )}
-          {r.kind !== 'expense' && r.kind !== 'transfer' && isAccountant && (
+          {r.kind !== 'expense' && r.kind !== 'transfer' && isAccountant && !openDel.has(r.id) && (
             <>
               <button className="btn small ghost" onClick={() => { setTxn(null); setCash({ id: r.id, kind: r.kind, staff_id: r.staff_id, amount: String(Math.abs(Number(r.amount))), owes: Number(r.amount) < 0, entry_date: r.entry_date, description: r.description }); }}>Edit</button>
               <button className="btn small ghost" onClick={() => remove2(r)}>Delete</button>
             </>
+          )}
+          {!opts.verify && !openDel.has(r.id) && !canDeleteNow(r) && (r.staff_id === user.id || r.to_staff_id === user.id || isAccountant) && (
+            <button className="btn small ghost" onClick={() => askDelete2(r)}>{isAccountant ? 'Request delete' : 'Ask to delete'}</button>
+          )}
+          {openDel.get(r.id)?.requested_by === user.id && (
+            <button className="btn small ghost" onClick={() => withdraw2(openDel.get(r.id))}>Withdraw delete request</button>
           )}
         </>
     );
@@ -269,7 +321,7 @@ export default function PettyCash() {
             {myBal.inHand < 0 && <div className="small muted">You have spent more than you were given. The office owes you {money(-myBal.inHand)}.</div>}
           </div>
           {mine.length > 0 && filters}
-          <TxnList rows={mineShown} me={user.id} onOpen={setTxn}
+          <TxnList rows={mineShown} me={user.id} onOpen={setTxn} dels={openDel}
             empty={mine.length === 0 ? 'Nothing yet. Tap “+ Add expense” when you spend petty cash.' : 'No transactions match.'} />
         </>
       )}
@@ -311,8 +363,13 @@ export default function PettyCash() {
             {balances.map((b) => <option key={b.id || b.name} value={b.id || b.name}>{b.name || 'Staff'}</option>)}
           </select>
           {filters}
-          <TxnList rows={allShown} me={user.id} everyone onOpen={setTxn} empty="No transactions match." />
+          <TxnList rows={allShown} me={user.id} everyone onOpen={setTxn} dels={openDel} empty="No transactions match." />
         </>
+      )}
+
+      {current === 'deletes' && (
+        <DeleteRequests dels={dels} me={user.id} isAccountant={isAccountant} isSuper={isSuper} onBill={setBox}
+          onCheck={checkDelete} onDecide={decideDelete} onWithdraw={withdrawDelete} />
       )}
 
       {exp && (
@@ -433,7 +490,7 @@ export default function PettyCash() {
 
       {txn && (
         <Sheet title="Transaction details" onClose={() => setTxn(null)}>
-          <TxnDetail r={txn} me={user.id} staff={staff} onBill={setBox} actions={actionsFor(txn)} />
+          <TxnDetail r={txn} me={user.id} staff={staff} onBill={setBox} del={lastDel.get(txn.id)} actions={actionsFor(txn)} />
         </Sheet>
       )}
 
@@ -515,7 +572,7 @@ function describe(r, me, everyone) {
   return { title: r.description || catLabel(r.category), icon: (catLabel(r.category) || '?').charAt(0), dir: 'out' };
 }
 
-function TxnList({ rows, me, everyone, onOpen, empty }) {
+function TxnList({ rows, me, everyone, onOpen, empty, dels }) {
   if (!rows.length) return <div className="card muted">{empty}</div>;
   const groups = [];
   const sorted = [...rows].sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at || '').localeCompare(a.created_at || ''));
@@ -528,13 +585,13 @@ function TxnList({ rows, me, everyone, onOpen, empty }) {
     <div key={g.m}>
       <div className="small muted" style={{ fontWeight: 600, margin: '6px 4px' }}>{g.m}</div>
       <div className="card" style={{ padding: '2px 12px' }}>
-        {g.items.map((r) => <TxnRow key={r.id} r={r} me={me} everyone={everyone} onOpen={onOpen} />)}
+        {g.items.map((r) => <TxnRow key={r.id} r={r} me={me} everyone={everyone} onOpen={onOpen} delOpen={dels?.has(r.id)} />)}
       </div>
     </div>
   ));
 }
 
-function TxnRow({ r, me, everyone, onOpen }) {
+function TxnRow({ r, me, everyone, onOpen, delOpen }) {
   const d = describe(r, me, everyone);
   const amt = Math.abs(Number(r.amount));
   const color = d.dir === 'in' ? '#0f7b3f' : undefined;
@@ -553,13 +610,14 @@ function TxnRow({ r, me, everyone, onOpen }) {
       </span>
       <span style={{ textAlign: 'right', flex: 'none', display: 'flex', flexDirection: 'column', gap: 2 }}>
         <b style={{ color }}>{sign}{money(amt)}</b>
-        {st && <span className="small" style={{ color: st[1], fontWeight: 600 }}>{st[0]}</span>}
+        {delOpen ? <span className="small" style={{ color: '#9b1c1c', fontWeight: 600 }}>Delete requested</span>
+          : st && <span className="small" style={{ color: st[1], fontWeight: 600 }}>{st[0]}</span>}
       </span>
     </button>
   );
 }
 
-function TxnDetail({ r, me, staff, onBill, actions }) {
+function TxnDetail({ r, me, staff, onBill, actions, del }) {
   const d = describe(r, me, !(r.staff_id === me || r.to_staff_id === me));
   const amt = Math.abs(Number(r.amount));
   const nameOf = (id) => (staff.find((p) => p.id === id) || {}).full_name || '';
@@ -581,6 +639,7 @@ function TxnDetail({ r, me, staff, onBill, actions }) {
     r.accountant_note ? ['Accountant’s note', r.accountant_note] : null,
     r.kind === 'expense' && !r.bill_path ? ['Bill', `No bill: ${r.no_bill_reason || '—'}`] : null,
     ['Reference', r.id.slice(0, 8).toUpperCase()],
+    del ? ['Delete request', delStatus(del)] : null,
   ].filter(Boolean);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -606,5 +665,94 @@ function TxnDetail({ r, me, staff, onBill, actions }) {
       )}
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>{actions}</div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- delete requests (D05)
+
+const KIND_TXT = { expense: 'Expense', transfer: 'Transfer', given: 'Cash given', returned: 'Cash returned', opening: 'Opening balance' };
+const stamp = (ts) => (ts ? `${shortDate(new Date(ts).toLocaleDateString('en-CA', { timeZone: IST }))}, ${timeIn(ts, IST)}` : '');
+function entryText(e) {
+  if (!e) return 'this entry';
+  const amt = money(Math.abs(Number(e.amount)));
+  if (e.kind === 'transfer') return `transfer ${amt} ${e.staff_name} → ${e.to_staff_name}`;
+  return `${(KIND_TXT[e.kind] || 'entry').toLowerCase()} ${amt} · ${e.staff_name}${e.description ? ` · ${e.description}` : ''}`;
+}
+function delStatus(d) {
+  if (d.status === 'requested') return `Asked by ${d.requested_by_name} on ${stamp(d.requested_at)} · waiting for the accountant`;
+  if (d.status === 'forwarded') return `Asked by ${d.requested_by_name} · checked by ${d.accountant_name} · waiting for the super admin`;
+  if (d.status === 'declined') return `Declined by ${d.accountant_name}: ${d.accountant_note}`;
+  if (d.status === 'rejected') return `Rejected by ${d.decided_by_name}: ${d.decision_note}`;
+  return `Deleted · approved by ${d.decided_by_name}`;
+}
+
+function DeleteRequests({ dels, me, isAccountant, isSuper, onBill, onCheck, onDecide, onWithdraw }) {
+  const groups = [
+    ['requested', 'Waiting for the accountant'],
+    ['forwarded', 'Waiting for the super admin'],
+    ['approved', 'Deleted'],
+    ['done', 'Declined or rejected'],
+  ];
+  const inGroup = (k) => dels.filter((d) => (k === 'done' ? d.status === 'declined' || d.status === 'rejected' : d.status === k));
+  return (
+    <>
+      <div className="small muted">
+        Staff ask to delete an entry with a reason. The accountant checks it and sends it on; the super admin approves. Approved entries are removed
+        and balances update at once; a copy stays in “Deleted”.
+      </div>
+      {groups.map(([k, title]) => {
+        const list = inGroup(k);
+        if (!list.length && (k === 'done' || k === 'approved')) return null;
+        return (
+          <div key={k}>
+            <div className="small muted" style={{ fontWeight: 600, margin: '6px 4px' }}>{title} · {list.length}</div>
+            <div className="card" style={{ padding: '2px 14px' }}>
+              {list.length === 0 && <div className="list-row muted">Nothing waiting.</div>}
+              {list.map((d) => (
+                <div key={d.id} className="list-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6, padding: '12px 0' }}>
+                  <div className="between" style={{ gap: 10, alignItems: 'flex-start' }}>
+                    <b style={{ minWidth: 0 }}>{KIND_TXT[d.entry?.kind] || 'Entry'} · {d.entry?.kind === 'transfer' ? `${d.entry.staff_name} → ${d.entry.to_staff_name}` : d.entry?.staff_name}</b>
+                    <b style={{ flex: 'none' }}>{money(Math.abs(Number(d.entry?.amount || 0)))}</b>
+                  </div>
+                  <div className="small muted">
+                    {d.entry?.entry_date ? shortDate(d.entry.entry_date) : ''}{d.entry?.description ? ` · ${d.entry.description}` : ''}
+                    {d.entry?.kind === 'expense' ? ` · ${catLabel(d.entry.category)} · ${d.entry.status === 'verified' ? 'was verified' : d.entry.status}` : ''}
+                  </div>
+                  <div className="small"><b>Reason:</b> {d.reason}</div>
+                  <div className="small muted">
+                    Asked by {d.requested_by_name}, {stamp(d.requested_at)}
+                    {d.accountant_name && d.status !== 'declined' ? ` · checked by ${d.accountant_name}, ${stamp(d.forwarded_at)}` : ''}
+                    {d.accountant_note && d.status !== 'declined' ? ` (“${d.accountant_note}”)` : ''}
+                    {d.status === 'declined' ? ` · declined by ${d.accountant_name}, ${stamp(d.decided_at)}: ${d.accountant_note}` : ''}
+                    {d.status === 'approved' ? ` · approved by ${d.decided_by_name}, ${stamp(d.decided_at)}` : ''}
+                    {d.status === 'rejected' ? ` · rejected by ${d.decided_by_name}, ${stamp(d.decided_at)}: ${d.decision_note}` : ''}
+                  </div>
+                  <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                    {d.entry?.bill_path && (isPdf(d.entry.bill_path)
+                      ? <button type="button" className="btn small ghost" onClick={() => openFile(d.entry.bill_path)}>Bill (PDF)</button>
+                      : <button type="button" className="btn small ghost" onClick={() => onBill({ path: d.entry.bill_path, caption: entryText(d.entry) })}>Bill photo</button>)}
+                    {d.status === 'requested' && isAccountant && d.requested_by !== me && (
+                      <>
+                        <button type="button" className="btn small" onClick={() => onCheck(d, true)}>Send for approval</button>
+                        <button type="button" className="btn small ghost" onClick={() => onCheck(d, false)}>Decline</button>
+                      </>
+                    )}
+                    {d.status === 'forwarded' && isSuper && (
+                      <>
+                        <button type="button" className="btn small" style={{ background: '#9b1c1c' }} onClick={() => onDecide(d, true)}>Approve delete</button>
+                        <button type="button" className="btn small ghost" onClick={() => onDecide(d, false)}>Reject</button>
+                      </>
+                    )}
+                    {(d.status === 'requested' || d.status === 'forwarded') && d.requested_by === me && (
+                      <button type="button" className="btn small ghost" onClick={() => onWithdraw(d)}>Withdraw</button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </>
   );
 }
