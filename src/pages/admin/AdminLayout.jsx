@@ -15,6 +15,8 @@ export default function AdminLayout() {
         <NavLink to="/admin/dpr">DPR</NavLink>
         <NavLink to="/admin/leads">Leads</NavLink>
         {COMPANY.features?.pettyCash && <NavLink to="/admin/petty-cash">Petty cash</NavLink>}
+        {COMPANY.features?.labour && <NavLink to="/admin/labour">Labour</NavLink>}
+        {COMPANY.features?.labour && <NavLink to="/admin/attendance">Attendance</NavLink>}
         {isAdmin && <NavLink to="/admin/team">Team</NavLink>}
         <Link to="/">Client view</Link>
         <StaffBell />

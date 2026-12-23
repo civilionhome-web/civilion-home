@@ -26,6 +26,8 @@ import DprPage from './pages/admin/DprPage';
 import WeeklyPlanner from './pages/admin/WeeklyPlanner';
 import Leads, { LeadDetail } from './pages/admin/Leads';
 import PettyCash from './pages/admin/PettyCash';
+import Labour from './pages/admin/Labour';
+import Attendance from './pages/admin/Attendance';
 
 // Loading screen; if it takes too long (bad network, or the app open in many tabs),
 // offer a reload instead of leaving a blank page.
@@ -80,6 +82,8 @@ function App() {
             <Route path="leads" element={<Leads />} />
             <Route path="leads/:id" element={<LeadDetail />} />
             <Route path="petty-cash" element={<PettyCash />} />
+            <Route path="labour" element={<Labour />} />
+            <Route path="attendance" element={<Attendance />} />
           </Route>
           <Route element={<RequireAuth><ClientLayout /></RequireAuth>}>
             <Route path="/" element={<Home />} />
