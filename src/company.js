@@ -46,7 +46,7 @@ const COMPANIES = {
     familyHint: 'owner, family, your site engineer…',
     billsNote: 'Bills are in AED and include 5% VAT. Pay by bank transfer or cheque. Never cash.',
     bankHint: 'Account name: CiviLion Technical Services L.L.C\nBank: …\nAccount no: …\nIBAN: …',
-    features: { pettyCash: true },                       // Dubai-only screens (database: supabase/dubai-only/)
+    features: { pettyCash: true, labour: true },                       // Dubai-only screens (database: supabase/dubai-only/)
   },
 };
 
