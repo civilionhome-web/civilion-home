@@ -14,7 +14,7 @@ import webpush from 'npm:web-push@3.6.7';
 import nodemailer from 'npm:nodemailer@6.9.16';
 
 const env = (k: string, d: string) => Deno.env.get(k) || d;
-const APP_URL = env('APP_URL', 'https://civilionhome-web.github.io/civilion-home');
+const APP_URL = env('APP_URL', 'https://app.civilionbuilders.com');
 const VAPID_PUBLIC_KEY = env('VAPID_PUBLIC_KEY', 'BNgju1XLLKxEA9HUmYbUWnSrwby-ZUpmKo7QXTZfNjhYQ4o1sh_r0cryaKczrlIbav2XJ9HayU2fK9fqMaSFyao');
 const SMTP_USER = env('SMTP_USER', 'ceocivilionbuilders@gmail.com');
 const FROM_NAME = env('FROM_NAME', 'Civilion Home');
