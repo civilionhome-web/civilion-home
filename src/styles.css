@@ -398,3 +398,4 @@ h1, h2, h3 { font-family: var(--display); margin: 0; }
 .input.unsaved { border-color: #d4a017; background: #fffaf0; }
 .stage-new td { background: #fffaf0; }
 .stage-save { gap: 10px; border-color: #f0d49a; background: #fff6e5; }
+.pay-stages .toolbar { flex-wrap: wrap; }
