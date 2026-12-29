@@ -15,12 +15,15 @@ export default function Payments() {
   const [bills, setBills] = useState(null);
   const [vo, setVo] = useState({ total: 0, items: [] });
   const [howTo, setHowTo] = useState(false);
+  const [stages, setStages] = useState([]);   // stage-wise payment schedule (empty if none)
   const rate = useInrRate(project.client_currency);
 
   useEffect(() => {
     supabase.from('bills').select('*').eq('project_id', project.id).order('number', { ascending: false })
       .then(({ data }) => setBills(data || []));
     loadVariations(project.id).then(setVo);
+    supabase.from('payment_stages').select('*').eq('project_id', project.id).order('position').order('created_at')
+      .then(({ data, error }) => setStages(error ? [] : data || []));
   }, [project.id]);
 
   if (!bills) return <Spinner />;
@@ -56,6 +59,45 @@ export default function Payments() {
               <div><div className="muted" style={{ fontWeight: 600 }}>Remaining</div><div className="big" style={{ fontSize: 15 }}>{lakhs(remaining)}</div></div>
             </div>
           </div>
+        )}
+
+        {stages.length > 0 && (
+          <>
+            <div className="section-label">Payment schedule</div>
+            <div className="card flush pay-schedule">
+              {stages.map((st, i) => {
+                const list = bills.filter((b) => b.payment_stage_id === st.id).sort((a, b2) => a.number - b2.number);
+                const got = list.filter((b) => b.status === 'paid').reduce((x, b) => x + Number(b.amount), 0);
+                const amt = Number(st.amount);
+                const due = list.some((b) => b.status === 'due');
+                const status = got >= amt && amt > 0 ? ['done', 'Paid'] : due ? ['due', 'Due now'] : got > 0 ? ['due', 'Part paid'] : ['upcoming', 'Upcoming'];
+                return (
+                  <div key={st.id} className="pay-stage">
+                    <div className="between" style={{ gap: 8 }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, fontSize: 14 }}>{i + 1}. {st.name}</div>
+                        <div className="small muted">{inr(amt)}{st.percent != null ? ` · ${Number(st.percent)}% of contract` : ''}</div>
+                      </div>
+                      <span className={`pill ${status[0]}`}>{status[1]}</span>
+                    </div>
+                    {amt > 0 && got > 0 && got < amt && (
+                      <div className="stack-bar" aria-hidden="true" style={{ height: 6 }}><div className="paid" style={{ width: `${Math.min(100, (got / amt) * 100)}%` }} /></div>
+                    )}
+                    {list.map((b) => (
+                      <div key={b.id} className="pay-stage-bill small">
+                        <span>Bill {pad(b.number)} · {inr(b.amount)}</span>
+                        <span className={b.status === 'paid' ? 'green' : b.status === 'due' ? 'amber' : 'muted'}>
+                          {b.status === 'paid' ? `Paid ${b.paid_on ? shortDate(b.paid_on) : ''}` : b.status === 'due' ? `Due${b.due_date ? ` ${shortDate(b.due_date)}` : ''}` : 'Upcoming'}
+                          {b.status === 'paid' && b.receipt_path && <> · <button className="linkish green" style={{ padding: 0, fontSize: 12 }} onClick={() => openFile(b.receipt_path)}>Receipt ↓</button></>}
+                        </span>
+                      </div>
+                    ))}
+                    {got > 0 && got < amt && <div className="small muted">Balance for this stage: <b>{inr(amt - got)}</b></div>}
+                  </div>
+                );
+              })}
+            </div>
+          </>
         )}
 
         {dueBills.filter((b) => Number(b.amount) < 0).map((b) => (
