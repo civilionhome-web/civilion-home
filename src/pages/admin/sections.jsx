@@ -583,13 +583,58 @@ export function CameraSection({ project, say }) {
 }
 
 // ---------------------------------------------------------------- Bills
-const EMPTY_BILL = { id: null, number: '', title: '', amount: '', percent_of_contract: '', details: '', status: 'due', due_date: '', paid_on: '' };
+const EMPTY_BILL = { id: null, number: '', title: '', amount: '', percent_of_contract: '', details: '', status: 'due', due_date: '', paid_on: '', payment_stage_id: '' };
+const EMPTY_PSTAGE = { id: null, name: '', amount: '', percent: '' };
 
 export function BillsSection({ project, say }) {
   const [rows, reload, error, setError] = useRows('bills', project.id, 'number', true);
   const [busy, run] = useAction(setError);
   const [f, setF] = useState(EMPTY_BILL);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+
+  // Payment stages (stage-wise payments). null = not set up on this database: the feature stays hidden.
+  const [pstages, setPstages] = useState([]);
+  const [psOk, setPsOk] = useState(false);
+  const [ps, setPs] = useState(EMPTY_PSTAGE);
+  const loadStages = () => supabase.from('payment_stages').select('*').eq('project_id', project.id).order('position').order('created_at')
+    .then(({ data, error: err }) => { setPsOk(!err); setPstages(err ? [] : data || []); });
+  useEffect(() => { loadStages(); }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const contract = Number(project.contract_amount) || 0;
+  const stageName = (id) => pstages.find((x) => x.id === id)?.name || '';
+
+  async function saveStage(e) {
+    e.preventDefault();
+    let amount = ps.amount === '' ? null : Number(ps.amount);
+    const percent = ps.percent === '' ? null : Number(ps.percent);
+    if (amount == null && percent != null && contract > 0) amount = Math.round((contract * percent) / 100);
+    if (amount == null) { setError(new Error('Enter the stage amount, or its % of the contract.')); return; }
+    const row = { project_id: project.id, name: ps.name.trim(), amount, percent: percent ?? (contract > 0 ? Number(((amount / contract) * 100).toFixed(2)) : null) };
+    if (!ps.id) row.position = pstages.length;
+    const ok = await run(() => must(ps.id ? supabase.from('payment_stages').update(row).eq('id', ps.id) : supabase.from('payment_stages').insert(row)));
+    if (ok) { say(ps.id ? 'Payment stage updated' : 'Payment stage added'); setPs(EMPTY_PSTAGE); loadStages(); }
+  }
+  async function removeStage(st) {
+    const n = (rows || []).filter((b) => b.payment_stage_id === st.id).length;
+    if (!window.confirm(`Delete the payment stage "${st.name}"?${n ? ` Its ${n} bill${n === 1 ? '' : 's'} stay, without a stage.` : ''}`)) return;
+    if (await run(() => must(supabase.from('payment_stages').delete().eq('id', st.id)))) { loadStages(); reload(); }
+  }
+  // choosing a stage for a new bill fills the title: "Foundation" or "Foundation – part 2"
+  function pickStage(e) {
+    const id = e.target.value;
+    const st = pstages.find((x) => x.id === id);
+    let title = f.title;
+    if (st && (!f.title.trim() || pstages.some((x) => f.title.startsWith(x.name)))) {
+      const n = (rows || []).filter((b) => b.payment_stage_id === id && b.id !== f.id).length;
+      title = n ? `${st.name} – part ${n + 1}` : st.name;
+    }
+    // a new bill with no amount yet: suggest what is still left to bill in that stage
+    let amount = f.amount;
+    if (st && !f.id && !f.amount) {
+      const left = Number(st.amount) - (rows || []).filter((b) => b.payment_stage_id === id).reduce((s2, b) => s2 + Number(b.amount), 0);
+      if (left > 0) amount = String(left);
+    }
+    setF({ ...f, payment_stage_id: id, title, amount });
+  }
 
   useEffect(() => {
     if (rows && !f.id && !f.number) setF((x) => ({ ...x, number: String((rows[rows.length - 1]?.number || 0) + 1) }));
@@ -608,6 +653,7 @@ export function BillsSection({ project, say }) {
       percent_of_contract: f.percent_of_contract === '' ? null : Number(f.percent_of_contract), details: f.details.trim(),
       status: f.status, due_date: f.due_date || null, paid_on: f.status === 'paid' ? (f.paid_on || today()) : null,
     };
+    if (psOk) row.payment_stage_id = f.payment_stage_id || null;
     const ok = await run(() => must(f.id ? supabase.from('bills').update(row).eq('id', f.id) : supabase.from('bills').insert(row)));
     if (ok) { say(f.id ? 'Bill updated' : 'Bill added'); setF({ ...EMPTY_BILL, number: '' }); reload(); }
   }
@@ -643,6 +689,11 @@ export function BillsSection({ project, say }) {
 
   if (!rows) return <Spinner />;
   const total = (st) => rows.filter((b) => b.status === st).reduce((s, b) => s + Number(b.amount), 0);
+  const sumB = (list, pred = () => true) => list.filter(pred).reduce((s, b) => s + Number(b.amount), 0);
+  const stageBills = (id) => rows.filter((b) => b.payment_stage_id === id);
+  const noStage = rows.filter((b) => !b.payment_stage_id);
+  const selStage = pstages.find((x) => x.id === f.payment_stage_id);
+  const selBilled = selStage ? sumB(stageBills(selStage.id), (b) => b.id !== f.id) : 0;
 
   return (
     <>
@@ -652,6 +703,56 @@ export function BillsSection({ project, say }) {
         <span className="amber">Due: <b>{inr(total('due'))}</b></span>·
         <span>Upcoming: <b>{inr(total('upcoming'))}</b></span>
       </div>
+      {psOk && (
+        <div className="card pay-stages">
+          <div className="card-title">Payment stages</div>
+          <div className="small muted">The stage-wise payment schedule from the agreement. Link each bill to its stage below; a stage paid in parts gets one bill per part.</div>
+          {pstages.length > 0 && (
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>#</th><th>Stage</th><th>Stage amount</th><th>Billed</th><th>Received</th><th>Balance</th><th /></tr></thead>
+                <tbody>
+                  {pstages.map((st, i) => {
+                    const list = stageBills(st.id);
+                    const billed = sumB(list), got = sumB(list, (b) => b.status === 'paid'), bal = Number(st.amount) - got;
+                    return (
+                      <tr key={st.id}>
+                        <td>{i + 1}</td>
+                        <td><b>{st.name}</b>{st.percent != null && <span className="small muted"> · {Number(st.percent)}%</span>}
+                          {list.map((b) => <div key={b.id} className="small muted">Bill {b.number} · {inr(b.amount)} · {b.status}{b.status === 'paid' && b.paid_on ? ` ${shortDate(b.paid_on)}` : ''}</div>)}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>{inr(st.amount)}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>{inr(billed)}{billed > Number(st.amount) && <div className="small amber">over by {inr(billed - Number(st.amount))}</div>}</td>
+                        <td style={{ whiteSpace: 'nowrap' }} className="green">{inr(got)}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>{bal <= 0 ? <span className="pill done">Fully paid</span> : inr(bal)}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <button className="btn ghost small" onClick={() => setPs({ id: st.id, name: st.name, amount: String(st.amount), percent: st.percent ?? '' })}>Edit</button>{' '}
+                          <button className="btn danger small" disabled={busy} onClick={() => removeStage(st)} aria-label="Delete payment stage"><Icon name="trash" size={16} /></button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot><tr>
+                  <td /><td><b>Total</b>{noStage.length > 0 && <div className="small muted">{noStage.length} bill{noStage.length === 1 ? '' : 's'} not in a stage ({inr(sumB(noStage))})</div>}</td>
+                  <td><b>{inr(pstages.reduce((s, x) => s + Number(x.amount), 0))}</b>{contract > 0 && <div className="small muted">contract {inr(contract)}</div>}</td>
+                  <td><b>{inr(sumB(rows, (b) => !!b.payment_stage_id))}</b></td>
+                  <td className="green"><b>{inr(sumB(rows, (b) => !!b.payment_stage_id && b.status === 'paid'))}</b></td>
+                  <td><b>{inr(pstages.reduce((s, x) => s + Number(x.amount) - sumB(stageBills(x.id), (b) => b.status === 'paid'), 0))}</b></td><td />
+                </tr></tfoot>
+              </table>
+            </div>
+          )}
+          <form className="toolbar" onSubmit={saveStage}>
+            <input className="input" style={{ minWidth: 200, flex: 2 }} required placeholder="Stage, e.g. Roof slab" value={ps.name} onChange={(e) => setPs({ ...ps, name: e.target.value })} aria-label="Payment stage name" />
+            <input className="input" style={{ width: 150 }} type="number" step="any" placeholder={`Amount (${COMPANY.symbol.trim()})`} value={ps.amount}
+              onChange={(e) => setPs({ ...ps, amount: e.target.value, percent: contract > 0 && e.target.value ? ((Number(e.target.value) / contract) * 100).toFixed(2) : ps.percent })} aria-label="Stage amount" />
+            <input className="input" style={{ width: 110 }} type="number" step="any" placeholder="% of contract" value={ps.percent}
+              onChange={(e) => setPs({ ...ps, percent: e.target.value, amount: contract > 0 && e.target.value ? String(Math.round((contract * Number(e.target.value)) / 100)) : ps.amount })} aria-label="Percent of contract" />
+            <button className="btn" disabled={busy}>{ps.id ? 'Save stage' : 'Add stage'}</button>
+            {ps.id && <button type="button" className="btn ghost" onClick={() => setPs(EMPTY_PSTAGE)}>Cancel</button>}
+          </form>
+        </div>
+      )}
       <div className="table-wrap">
         <table className="table">
           <thead><tr><th>#</th><th>Title</th><th>Amount</th><th>Status</th><th>Files</th><th /></tr></thead>
@@ -659,7 +760,7 @@ export function BillsSection({ project, say }) {
             {rows.map((b) => (
               <tr key={b.id}>
                 <td>{b.number}</td>
-                <td>{b.title}<div className="small muted">{b.details}</div></td>
+                <td>{b.title}{b.payment_stage_id && stageName(b.payment_stage_id) && <div className="small"><span className="pill upcoming">Stage: {stageName(b.payment_stage_id)}</span></div>}<div className="small muted">{b.details}</div></td>
                 <td style={{ whiteSpace: 'nowrap' }}>{inr(b.amount)}</td>
                 <td><span className={`pill ${b.status === 'paid' ? 'done' : b.status === 'due' ? 'due' : 'upcoming'}`}>{b.status}</span>
                   <div className="small muted">{b.status === 'paid' ? longDate(b.paid_on) : b.due_date ? `due ${shortDate(b.due_date)}` : ''}</div></td>
@@ -669,7 +770,7 @@ export function BillsSection({ project, say }) {
                 </td>
                 <td style={{ whiteSpace: 'nowrap' }}>
                   {b.status !== 'paid' && <><button className="btn small" disabled={busy} onClick={() => markPaid(b)}>Mark paid</button>{' '}</>}
-                  <button className="btn ghost small" onClick={() => setF({ ...EMPTY_BILL, ...b, number: String(b.number), amount: String(b.amount), percent_of_contract: b.percent_of_contract ?? '', due_date: b.due_date || '', paid_on: b.paid_on || '' })}>Edit</button>{' '}
+                  <button className="btn ghost small" onClick={() => setF({ ...EMPTY_BILL, ...b, number: String(b.number), amount: String(b.amount), percent_of_contract: b.percent_of_contract ?? '', due_date: b.due_date || '', paid_on: b.paid_on || '', payment_stage_id: b.payment_stage_id || '' })}>Edit</button>{' '}
                   <button className="btn danger small" disabled={busy} onClick={() => remove(b)} aria-label="Delete bill"><Icon name="trash" size={16} /></button>
                 </td>
               </tr>
@@ -680,6 +781,15 @@ export function BillsSection({ project, say }) {
       </div>
       <form className="card" onSubmit={save}>
         <div className="card-title">{f.id ? `Edit Bill ${f.number}` : 'Add a bill'}</div>
+        {psOk && pstages.length > 0 && (
+          <label className="field"><span>Payment stage</span>
+            <select className="select" value={f.payment_stage_id} onChange={pickStage}>
+              <option value="">— Not in a stage —</option>
+              {pstages.map((st) => <option key={st.id} value={st.id}>{st.name} ({inr(st.amount)})</option>)}
+            </select>
+            {selStage && <span className="small muted">Stage {inr(selStage.amount)} · already billed {inr(selBilled)} · left to bill <b>{inr(Math.max(0, Number(selStage.amount) - selBilled))}</b></span>}
+          </label>
+        )}
         <div className="form-grid">
           <label className="field"><span>Bill no.</span><input className="input" type="number" required value={f.number} onChange={set('number')} /></label>
           <label className="field"><span>Title</span><input className="input" required placeholder="First floor slab" value={f.title} onChange={set('title')} /></label>
