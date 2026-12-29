@@ -636,8 +636,12 @@ export function BillsSection({ project, say }) {
     setF({ ...f, payment_stage_id: id, title, amount });
   }
 
+  // Bill no. = the next number after this project's own bills (1, 2, 3 …), counted again whenever the
+  // bills change (added or deleted), unless someone typed a number by hand.
+  const [numTyped, setNumTyped] = useState(false);
+  const nextNo = (list) => String(Math.max(0, ...(list || []).map((b) => Number(b.number) || 0)) + 1);
   useEffect(() => {
-    if (rows && !f.id && !f.number) setF((x) => ({ ...x, number: String((rows[rows.length - 1]?.number || 0) + 1) }));
+    if (rows && !f.id && !numTyped) setF((x) => ({ ...x, number: nextNo(rows) }));
   }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fill % from amount when contract amount is known
@@ -655,7 +659,7 @@ export function BillsSection({ project, say }) {
     };
     if (psOk) row.payment_stage_id = f.payment_stage_id || null;
     const ok = await run(() => must(f.id ? supabase.from('bills').update(row).eq('id', f.id) : supabase.from('bills').insert(row)));
-    if (ok) { say(f.id ? 'Bill updated' : 'Bill added'); setF({ ...EMPTY_BILL, number: '' }); reload(); }
+    if (ok) { say(f.id ? 'Bill updated' : 'Bill added'); setNumTyped(false); setF({ ...EMPTY_BILL, number: '' }); reload(); }
   }
 
   async function detach(b, field, label) {
@@ -791,7 +795,7 @@ export function BillsSection({ project, say }) {
           </label>
         )}
         <div className="form-grid">
-          <label className="field"><span>Bill no.</span><input className="input" type="number" required value={f.number} onChange={set('number')} /></label>
+          <label className="field"><span>Bill no.</span><input className="input" type="number" required value={f.number} onChange={(e) => { setNumTyped(true); set('number')(e); }} /></label>
           <label className="field"><span>Title</span><input className="input" required placeholder="First floor slab" value={f.title} onChange={set('title')} /></label>
           <label className="field"><span>{`Amount (${COMPANY.symbol.trim()}${COMPANY.tax.rate ? `, incl. ${COMPANY.tax.rate * 100}% ${COMPANY.tax.name}` : ''})`}</span><input className="input" type="number" step="any" required value={f.amount} onChange={set('amount')} onBlur={autoPct} /></label>
           <label className="field"><span>% of contract</span><input className="input" type="number" step="any" value={f.percent_of_contract} onChange={set('percent_of_contract')} /></label>
@@ -806,7 +810,7 @@ export function BillsSection({ project, say }) {
         <ErrorBox error={error} />
         <div className="toolbar">
           <button className="btn" disabled={busy}>{f.id ? 'Save changes' : 'Add bill'}</button>
-          {f.id && <button type="button" className="btn ghost" onClick={() => setF({ ...EMPTY_BILL, number: String((rows[rows.length - 1]?.number || 0) + 1) })}>Cancel</button>}
+          {f.id && <button type="button" className="btn ghost" onClick={() => { setNumTyped(false); setF({ ...EMPTY_BILL, number: nextNo(rows) }); }}>Cancel</button>}
         </div>
       </form>
     </>
