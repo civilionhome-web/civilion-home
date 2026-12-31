@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { supabase, isConfigured } from './supabase';
+import { COMPANY } from '../company';
 
 const AuthCtx = createContext(null);
 
@@ -42,6 +43,14 @@ export function AuthProvider({ children }) {
     isAdmin: profile?.role === 'admin',
     isSuper: profile?.role === 'admin' && profile?.is_super === true,
     isPm: profile?.is_pm === true && profile?.role !== 'client',
+    isEmployee: profile?.role === 'employee',
+    isOfficeAdmin: profile?.role === 'staff' && profile?.is_office_admin === true,
+    isAccountant: profile?.is_accountant === true && (profile?.role === 'staff' || profile?.role === 'admin'),
+    // super admin, admins and office admins give tasks and set duties
+    isWorkManager: profile?.role === 'admin' || (profile?.role === 'staff' && profile?.is_office_admin === true),
+    // Kerala: the client view is only for admins, office admins, PMs and the accountant
+    canClientView: COMPANY.features?.work !== true || profile?.role === 'admin' || profile?.role === 'client'
+      || (profile?.role === 'staff' && (profile?.is_office_admin || profile?.is_pm || profile?.is_accountant)),
     loading,
     refreshProfile: () => loadProfile(session),
     signOut: async () => { await supabase.auth.signOut(); localStorage.removeItem('civ_project'); },
