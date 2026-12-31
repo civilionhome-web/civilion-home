@@ -402,3 +402,15 @@ h1, h2, h3 { font-family: var(--display); margin: 0; }
 .pay-schedule .pay-stage { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
 .pay-schedule .pay-stage:last-child { border-bottom: 0; }
 .pay-stage-bill { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-left: 14px; }
+
+/* Work tracking: duties and tasks */
+.seg-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.red-text { color: #b42318; }
+.my-work .card { gap: 8px; }
+.duty-row { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); }
+.duty-row.done .duty-title { color: var(--muted); text-decoration: line-through; }
+.duty-title { font-weight: 600; font-size: 14.5px; }
+.duty-check { flex: none; width: 30px; height: 30px; border-radius: 8px; border: 2px solid var(--line); background: #fff; font-size: 17px; font-weight: 800; color: #fff; cursor: pointer; }
+.duty-check.on { background: var(--green, #1f7a4a); border-color: var(--green, #1f7a4a); }
+.task-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); }
+.task-row.late .duty-title { color: #9a6700; }
