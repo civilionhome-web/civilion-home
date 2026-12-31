@@ -24,6 +24,7 @@ const COMPANIES = {
     familyHint: 'husband, wife, parents in Kerala…',
     billsNote: 'Bills are in INR. Pay by bank transfer, exchange house or NRE account. Never cash.',
     bankHint: 'Account name: Civilion Builders and Developers LLP\nBank: …\nAccount no: …\nIFSC: …\nSWIFT (for transfers from abroad): …',
+    features: { work: true },                            // My work / Team work, Employee + Accountant roles (migration 53)
   },
   dubai: {
     key: 'dubai',
