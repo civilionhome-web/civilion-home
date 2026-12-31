@@ -7,21 +7,24 @@ import { Spinner, ErrorBox, useToast } from '../../components/ui';
 
 const appUrl = () => window.location.origin + import.meta.env.BASE_URL.replace(/\/$/, '');
 
-function inviteText(name) {
+function inviteText(name, role) {
   return `Hello${name ? ' ' + name.split(' ')[0] : ''}, you've been added to the ${COMPANY.appName} staff team.\n\n`
     + `1. Open ${appUrl()}\n2. Enter this email address and tap "Email me a code"\n3. Type the 6-digit code from your email\n\n`
-    + 'You will land in the admin panel. Tip: use "Add to Home screen" to keep it like an app.';
+    + (role === 'employee' ? 'You will see your daily duties and tasks. ' : 'You will land in the admin panel. ')
+    + 'Tip: use "Add to Home screen" to keep it like an app, and turn on phone alerts.';
 }
 
-const ACC = COMPANY.features?.pettyCash === true;   // Dubai: Accountant tick (petty cash)
+const WORK = COMPANY.features?.work === true;       // Kerala: Employee role + job titles (work tracking)
+const ACC = COMPANY.features?.pettyCash === true || WORK;   // Accountant (Dubai: petty cash; Kerala: client view)
 // Role menu value -> profile fields. Kerala: exactly as before. Dubai adds Accountant (Staff + accountant tick).
 function roleChange(v) {
+  if (v === 'employee') return { role: 'employee', is_office_admin: false, is_pm: false, ...(ACC ? { is_accountant: false } : {}) };
   if (v === 'office_admin') return ACC ? { role: 'staff', is_office_admin: true, is_accountant: false } : { role: 'staff', is_office_admin: true };
   if (v === 'accountant') return { role: 'staff', is_office_admin: false, is_accountant: true };
   if (!ACC) return { role: v, is_office_admin: false };
   return v === 'admin' ? { role: v, is_office_admin: false } : { role: v, is_office_admin: false, is_accountant: false };
 }
-const ROLE_LABEL = { staff: 'Staff', office_admin: 'an Office admin', admin: 'an Admin', accountant: 'the Accountant' };
+const ROLE_LABEL = { staff: 'Staff', office_admin: 'an Office admin', admin: 'an Admin', accountant: 'the Accountant', employee: 'an Employee' };
 
 export default function Team() {
   const { user, isSuper, isAdmin } = useAuth();
@@ -31,7 +34,7 @@ export default function Team() {
   const [q, setQ] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [f, setF] = useState({ name: '', email: '', role: 'staff' });
+  const [f, setF] = useState({ name: '', email: '', role: 'staff', job: '' });
   const [toast, say] = useToast();
 
   const load = useCallback(async () => {
@@ -53,7 +56,7 @@ export default function Team() {
     e.preventDefault();
     setBusy(true); setError(null);
     const asAcc = ACC && f.role === 'accountant';
-    const { data, error: err } = await supabase.rpc('invite_staff', { p_email: f.email, p_name: f.name, p_role: asAcc ? 'staff' : f.role });
+    const { data, error: err } = await supabase.rpc('invite_staff', { p_email: f.email, p_name: f.name, p_role: asAcc ? 'staff' : f.role, ...(WORK ? { p_job: f.job.trim() } : {}) });
     if (!err && asAcc) {
       // Accountant = Staff + the accountant tick (now if they already have a login, else at their first sign-in)
       const email = f.email.trim().toLowerCase();
@@ -65,7 +68,7 @@ export default function Team() {
     setBusy(false);
     if (err) { setError(err); return; }
     say(data === 'updated' ? `${f.name || f.email} is now ${ROLE_LABEL[f.role]}` : 'Added. Send them the invite.');
-    setF({ name: '', email: '', role: 'staff' });
+    setF({ name: '', email: '', role: 'staff', job: '' });
     load();
   }
 
@@ -98,8 +101,8 @@ export default function Team() {
   }
 
   async function copyInvite(inv) {
-    try { await navigator.clipboard.writeText(inviteText(inv.full_name)); say('Invite message copied'); }
-    catch { window.prompt('Copy this message:', inviteText(inv.full_name)); }
+    try { await navigator.clipboard.writeText(inviteText(inv.full_name, inv.role)); say('Invite message copied'); }
+    catch { window.prompt('Copy this message:', inviteText(inv.full_name, inv.role)); }
   }
 
   if (!rows) return <Spinner />;
@@ -113,7 +116,7 @@ export default function Team() {
   const table = (items, pmCol = false) => (
     <div className="table-wrap">
       <table className="table">
-        <thead><tr><th>Name</th><th>Phone / email</th><th>Role</th>{pmCol && <th title="Project manager: approves day plans, site-offs, DPRs and weekly plans for the projects where they are the PM">PM</th>}{pmCol && ACC && <th title="Accountant: records petty cash given and verifies everyone's petty cash expenses">Accounts</th>}<th aria-label="Delete" /></tr></thead>
+        <thead><tr><th>Name</th><th>Phone / email</th><th>Role</th>{pmCol && WORK && <th>Job</th>}{pmCol && <th title="Project manager: approves day plans, site-offs, DPRs and weekly plans for the projects where they are the PM">PM</th>}{pmCol && ACC && <th title="Accountant: records petty cash given and verifies everyone's petty cash expenses">Accounts</th>}<th aria-label="Delete" /></tr></thead>
         <tbody>
           {items.map((r) => (
             <tr key={r.id}>
@@ -123,14 +126,18 @@ export default function Team() {
               <td>
                 <select className="select" style={{ height: 38, fontSize: 14, width: 140 }} value={r.role === 'staff' && r.is_office_admin ? 'office_admin' : ACC && r.role === 'staff' && r.is_accountant ? 'accountant' : r.role} disabled={r.id === user.id}
                   aria-label="Role" onChange={(e) => update(r, roleChange(e.target.value))}>
-                  <option value="client">Client</option><option value="staff">Staff</option><option value="office_admin">Office admin</option>{ACC && <option value="accountant">Accountant</option>}<option value="admin">Admin</option>
+                  <option value="client">Client</option><option value="staff">Staff</option><option value="office_admin">Office admin</option>{ACC && <option value="accountant">Accountant</option>}<option value="admin">Admin</option>{WORK && <option value="employee">Employee (office)</option>}
                 </select>
               </td>
+              {pmCol && WORK && (
+                <td><input className="input" style={{ height: 38, fontSize: 14, width: 150 }} defaultValue={r.job_title || ''} placeholder="e.g. QS, Driver" aria-label="Job"
+                  onBlur={(e) => e.target.value.trim() !== (r.job_title || '') && update(r, { job_title: e.target.value.trim() })} /></td>
+              )}
               {pmCol && (
-                <td><label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={r.is_pm === true} onChange={(e) => update(r, { is_pm: e.target.checked })} /> PM</label></td>
+                <td>{r.role !== 'employee' && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={r.is_pm === true} onChange={(e) => update(r, { is_pm: e.target.checked })} /> PM</label>}</td>
               )}
               {pmCol && ACC && (
-                <td><label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={r.is_accountant === true} onChange={(e) => update(r, { is_accountant: e.target.checked })} /> Accountant</label></td>
+                <td>{r.role !== 'employee' && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={r.is_accountant === true} onChange={(e) => update(r, { is_accountant: e.target.checked })} /> Accountant</label>}</td>
               )}
               <td style={{ textAlign: 'right' }}>
                 {isAdmin && r.id !== user.id && !r.is_super && (r.role !== 'admin' || isSuper)
@@ -139,7 +146,7 @@ export default function Team() {
               </td>
             </tr>
           ))}
-          {items.length === 0 && <tr><td colSpan={(pmCol ? 5 : 4) + (pmCol && ACC ? 1 : 0)} className="muted">Nobody here.</td></tr>}
+          {items.length === 0 && <tr><td colSpan={(pmCol ? 5 : 4) + (pmCol && ACC ? 1 : 0) + (pmCol && WORK ? 1 : 0)} className="muted">Nobody here.</td></tr>}
         </tbody>
       </table>
     </div>
@@ -151,15 +158,16 @@ export default function Team() {
 
       <form className="card" onSubmit={addStaff}>
         <div className="card-title">Add a staff member</div>
-        <div className="small muted">They sign in on the normal sign-in screen with this email and a 6-digit code. No password needed. <b>Staff</b> can manage every project; an <b>Office admin</b> has Staff access and also gets a copy of the super admin’s alerts; <b>Admins</b> can also manage this page and delete projects.{ACC && <> An <b>Accountant</b> has Staff access and also records petty cash given and verifies everyone’s petty cash expenses.</>}</div>
+        <div className="small muted">They sign in on the normal sign-in screen with this email and a 6-digit code. No password needed. <b>Staff</b> can manage every project; an <b>Office admin</b> has Staff access and also gets a copy of the super admin’s alerts; <b>Admins</b> can also manage this page and delete projects.{ACC && !WORK && <> An <b>Accountant</b> has Staff access and also records petty cash given and verifies everyone’s petty cash expenses.</>}{WORK && <> An <b>Accountant</b> has Staff access and the client view. The client view is only for admins, office admins, PMs and the accountant. An <b>Employee</b> is office staff outside site work: they see only their own duties and tasks.</>}</div>
         <div className="form-grid">
           <label className="field"><span>Name</span><input className="input" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Rahul Nair" /></label>
           <label className="field"><span>Work email</span><input className="input" type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} placeholder="rahul@example.com" /></label>
           <label className="field"><span>Role</span>
             <select className="select" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
-              <option value="staff">Staff</option><option value="office_admin">Office admin</option>{ACC && <option value="accountant">Accountant</option>}<option value="admin">Admin</option>
+              <option value="staff">Staff</option><option value="office_admin">Office admin</option>{ACC && <option value="accountant">Accountant</option>}<option value="admin">Admin</option>{WORK && <option value="employee">Employee (office)</option>}
             </select>
           </label>
+          {WORK && f.role === 'employee' && <label className="field"><span>Job</span><input className="input" value={f.job} onChange={(e) => setF({ ...f, job: e.target.value })} placeholder="e.g. QS, Store keeper, Driver" /></label>}
         </div>
         <ErrorBox error={error} />
         <div><button className="btn" disabled={busy}>{busy ? 'Adding…' : 'Add to team'}</button></div>
@@ -176,10 +184,10 @@ export default function Team() {
                   <tr key={i.email}>
                     <td>{i.full_name}</td>
                     <td className="small">{i.email}</td>
-                    <td>{i.role === 'admin' ? 'Admin' : i.office_admin ? 'Office admin' : ACC && accInvites.includes(i.email) ? 'Accountant' : 'Staff'}</td>
+                    <td>{i.role === 'admin' ? 'Admin' : i.role === 'employee' ? `Employee${i.job_title ? ` · ${i.job_title}` : ''}` : i.office_admin ? 'Office admin' : ACC && accInvites.includes(i.email) ? 'Accountant' : 'Staff'}</td>
                     <td className="small">{longDate(i.created_at)}</td>
                     <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
-                      <a className="btn ghost small" href={`mailto:${i.email}?subject=${encodeURIComponent(`Your ${COMPANY.appName} staff access`)}&body=${encodeURIComponent(inviteText(i.full_name))}`}>Email invite</a>{' '}
+                      <a className="btn ghost small" href={`mailto:${i.email}?subject=${encodeURIComponent(`Your ${COMPANY.appName} staff access`)}&body=${encodeURIComponent(inviteText(i.full_name, i.role))}`}>Email invite</a>{' '}
                       <button className="btn ghost small" onClick={() => copyInvite(i)}>Copy invite</button>{' '}
                       <button className="btn danger small" onClick={() => cancelInvite(i)}>Cancel</button>
                     </td>
