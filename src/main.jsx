@@ -28,6 +28,9 @@ import Leads, { LeadDetail } from './pages/admin/Leads';
 import PettyCash from './pages/admin/PettyCash';
 import Labour from './pages/admin/Labour';
 import Attendance from './pages/admin/Attendance';
+import MyWork from './pages/work/MyWork';
+import WorkTeam from './pages/work/WorkTeam';
+import EmployeeLayout from './pages/work/EmployeeLayout';
 
 // Loading screen; if it takes too long (bad network, or the app open in many tabs),
 // offer a reload instead of leaving a blank page.
@@ -46,12 +49,17 @@ function SlowLoading() {
   );
 }
 
-function RequireAuth({ children, staff = false }) {
-  const { session, loading, isStaff, profile } = useAuth();
+function RequireAuth({ children, staff = false, client = false, employee = false }) {
+  const { session, loading, isStaff, isEmployee, canClientView, profile } = useAuth();
   const loc = useLocation();
   if (loading || (session && !profile)) return <SlowLoading />;
   if (!session) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
+  // office employees only have their own work screen
+  if (isEmployee && !employee) return <Navigate to="/me" replace />;
+  if (employee && !isEmployee) return <Navigate to={isStaff ? '/admin' : '/'} replace />;
   if (staff && !isStaff) return <Navigate to="/" replace />;
+  // the client view is only for the roles allowed to see it
+  if (client && isStaff && !canClientView) return <Navigate to="/admin" replace />;
   return children;
 }
 
@@ -84,8 +92,11 @@ function App() {
             <Route path="petty-cash" element={<PettyCash />} />
             <Route path="labour" element={<Labour />} />
             <Route path="attendance" element={<Attendance />} />
+            <Route path="my-work" element={<MyWork />} />
+            <Route path="work" element={<WorkTeam />} />
           </Route>
-          <Route element={<RequireAuth><ClientLayout /></RequireAuth>}>
+          <Route path="/me" element={<RequireAuth employee><EmployeeLayout /></RequireAuth>} />
+          <Route element={<RequireAuth client><ClientLayout /></RequireAuth>}>
             <Route path="/" element={<Home />} />
             <Route path="/live" element={<LiveSite />} />
             <Route path="/progress" element={<Progress />} />
