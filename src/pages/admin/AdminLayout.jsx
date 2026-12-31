@@ -4,7 +4,8 @@ import { useAuth } from '../../lib/auth';
 import { StaffBell } from './StaffAlerts';
 
 export default function AdminLayout() {
-  const { isAdmin, profile, signOut } = useAuth();
+  const { isAdmin, isWorkManager, canClientView, profile, signOut } = useAuth();
+  const work = COMPANY.features?.work === true;
   return (
     <div className="admin">
       <header className="admin-top">
@@ -17,8 +18,10 @@ export default function AdminLayout() {
         {COMPANY.features?.pettyCash && <NavLink to="/admin/petty-cash">Petty cash</NavLink>}
         {COMPANY.features?.labour && <NavLink to="/admin/labour">Labour</NavLink>}
         {COMPANY.features?.labour && <NavLink to="/admin/attendance">Attendance</NavLink>}
+        {work && <NavLink to="/admin/my-work">My work</NavLink>}
+        {work && isWorkManager && <NavLink to="/admin/work">Team work</NavLink>}
         {isAdmin && <NavLink to="/admin/team">Team</NavLink>}
-        <Link to="/">Client view</Link>
+        {canClientView && <Link to="/">Client view</Link>}
         <StaffBell />
         <button className="btn small" style={{ background: 'rgba(255,255,255,0.15)' }} onClick={signOut}>
           Sign out{profile?.full_name ? ` (${profile.full_name.split(' ')[0]})` : ''}
