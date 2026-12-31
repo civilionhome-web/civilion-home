@@ -89,6 +89,8 @@ end;
 $$;
 
 -- invite: Staff, Office admin, Admin, or Employee (with a job title)
+-- one function with an optional job title (the old 3-argument one is replaced; calls without p_job still work)
+drop function if exists public.invite_staff(text, text, text);
 drop function if exists public.invite_staff(text, text, text, text);
 create or replace function public.invite_staff(p_email text, p_name text, p_role text default 'staff', p_job text default '')
 returns text
@@ -125,13 +127,6 @@ end;
 $$;
 revoke all on function public.invite_staff(text, text, text, text) from public, anon;
 grant execute on function public.invite_staff(text, text, text, text) to authenticated;
--- the 3-argument call still works (job title empty)
-create or replace function public.invite_staff(p_email text, p_name text, p_role text)
-returns text language sql security definer set search_path = public as $$
-  select public.invite_staff(p_email, p_name, p_role, '');
-$$;
-revoke all on function public.invite_staff(text, text, text) from public, anon;
-grant execute on function public.invite_staff(text, text, text) to authenticated;
 
 -- everyone who is not a client can read the team list (names on tasks)
 drop policy if exists "read own profile or staff reads all" on public.profiles;
