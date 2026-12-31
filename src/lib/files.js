@@ -31,7 +31,7 @@ export async function openFile(path) {
 }
 
 // Shrinks phone photos to max 1800px JPEG so uploads are quick on site data.
-async function shrinkImage(file, max = 1800) {
+export async function shrinkImage(file, max = 1800) {
   if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.type === 'image/svg+xml') return file;
   try {
     const bmp = await createImageBitmap(file);
